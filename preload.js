@@ -1,6 +1,8 @@
 // Gives the page the same "desktop" helpers it uses when installed from Claude: save files to a folder, read installed fonts,
 // open a saved file or its folder. Only the tool's own page (app://local) runs here.
-const fs = require('fs'), fsp = fs.promises, os = require('os'), path = require('path'), {shell} = require('electron');
+const fs = require('fs'), fsp = fs.promises, os = require('os'), path = require('path'), {shell, ipcRenderer} = require('electron');
+// the page's Appearance setting also sets the window frame and menus to light or dark
+window.__setNativeTheme = t => ipcRenderer.send('theme', t);
 const full = p => path.resolve(String(p).replace(/^~(?=$|[\\/])/, os.homedir()));
 const desktop = {
   Menu: {}, app: {dock: {setIcon: async () => {}}},

@@ -1,6 +1,7 @@
 // PDF to Word Converter: the desktop app around the same page that runs in the browser.
 // The page's files are served from app://local/ so workers, wasm and modules behave as on the web; nothing is loaded from the internet.
-const {app, BrowserWindow, protocol, net, shell, Menu, ipcMain, dialog} = require('electron');
+const {app, BrowserWindow, protocol, net, shell, Menu, ipcMain, dialog, nativeTheme} = require('electron');
+ipcMain.on('theme', (e, t) => { nativeTheme.themeSource = ['light', 'dark', 'system'].includes(t) ? t : 'system'; });
 const path = require('path'), url = require('url');
 const WEB = path.join(__dirname, 'web');
 

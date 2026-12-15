@@ -4057,4 +4057,17 @@ $('#manSetBtn').onclick = () => openSettings();
 // the installed app's Help menu calls these
 window.openManual = openManual; window.openSettings = openSettings; window.showKeys = showKeys;
 applyKeyLabels();
+
+/* ---------- Appearance: light, dark, or match the computer ---------- */
+function setTheme(t, tell){
+  if (t !== 'light' && t !== 'dark') t = 'auto';
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('pdf2word:theme', t); } catch {}
+  document.querySelectorAll('input[name=theme]').forEach(i => i.checked = i.value === t);
+  try { window.__setNativeTheme?.(t === 'auto' ? 'system' : t); } catch {}
+  if (tell) say(t === 'auto' ? 'Colours now match your computer.' : t === 'dark' ? 'Dark mode on.' : 'Light mode on.');
+}
+{ let t = 'auto'; try { t = localStorage.getItem('pdf2word:theme') || 'auto'; } catch {} setTheme(t); }
+document.querySelectorAll('input[name=theme]').forEach(i => i.addEventListener('change', () => i.checked && setTheme(i.value, true)));
+if (!window.__setNativeTheme) { $('#themeHint').textContent = 'Match my computer follows your system setting and changes with it.'; }
 }
