@@ -1,7 +1,7 @@
 {
   "name": "pdf-to-word-converter",
-  "productName": "PDF to Word Converter",
-  "version": "1.0.6",
+  "productName": "DocuA11y",
+  "version": "1.0.7",
   "description": "Turn PDFs, PowerPoint files and scanned pictures into accessible Word documents and tagged PDFs.",
   "main": "main.js",
   "author": "Dom",
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.hungydominic.pdftoword",
-    "productName": "PDF to Word Converter",
+    "productName": "DocuA11y",
     "files": [
       "main.js",
       "preload.js",
@@ -40,7 +40,7 @@
       ],
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
-      "artifactName": "PDF-to-Word-Converter-Setup-${version}.exe"
+      "artifactName": "DocuA11y-Setup-${version}.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -48,7 +48,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PDF to Word Converter",
+      "shortcutName": "DocuA11y",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico"

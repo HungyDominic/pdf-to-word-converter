@@ -1,10 +1,10 @@
-# PDF to Word Converter
+# DocuA11y
 
-A Windows app that turns PDFs, PowerPoint files and scanned pictures into accessible Word documents and tagged PDFs. Everything runs on your computer; nothing is uploaded.
+DocuA11y (formerly PDF to Word Converter) is a Windows app that turns PDFs, PowerPoint files and scanned pictures into accessible Word documents and tagged PDFs. Everything runs on your computer; nothing is uploaded.
 
 ## Install
 
-Download the latest `PDF-to-Word-Converter-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it. Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**.
+Download the latest `DocuA11y-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it. Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**.
 
 After that, the app updates itself. When a new version is out it downloads quietly and offers **Restart to update**. You can also use **Help → Check for updates**.
 

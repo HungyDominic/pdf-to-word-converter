@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.7
+- Renamed to DocuA11y. Saved work and settings carry over.
+
 ## 1.0.6
 - Updates install silently and the app reopens by itself.
 

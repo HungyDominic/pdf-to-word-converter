@@ -57,7 +57,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.v.outputs.version }}
-          FILES=("dist/PDF-to-Word-Converter-Setup-$V.exe" "dist/PDF-to-Word-Converter-Setup-$V.exe.blockmap" "dist/latest.yml")
+          EXE=$(V="$V" node -p 'require("./package.json").build.win.artifactName.replace("${version}", process.env.V)')
+          FILES=("dist/$EXE" "dist/$EXE.blockmap" "dist/latest.yml")
           ls -l "${FILES[@]}"
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "${FILES[@]}" --clobber
