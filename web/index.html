@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF to Word accessibility converter</title>
+<meta name="claude:search" content="A tool for turning a PDF, PowerPoint file or scanned picture (PNG, JPEG, TIFF) into an accessible Word document or tagged PDF, with OCR for scanned pages and a check of misread words. Drop in a file, the tool finds the text blocks and images on each page and outlines them, and you choose headings, set the reading order by clicking blocks in turn or with auto order, draw boxes around extra content, add alt text, and export a .docx, with a Word view that shows the document as Word will show it. It looks like a document editor with a page view, coloured outlines and numbered badges, and a side panel. Also called a PDF remediation helper or reading order tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1f9);--sky:#4fb3e8;--skyd:light-dark(#d9eefa,#12324d);
+--line:light-dark(#c9d6e2,#2a4260);--muted:light-dark(#4a5d75,#a8bccf);--acc:#ff7a1a;--acci:light-dark(#b34a00,#ffa25c);
+--panel:light-dark(#f3f8fc,#10223a);--paper:#fff;--focus:light-dark(#b34a00,#ffa25c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--acc);border-color:var(--acc);color:#10223a;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+select,input[type=text],textarea{font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:9px 10px;width:100%}
+select,input[type=text]{min-height:44px}
+label{font-weight:500;font-size:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+header.top{background:var(--sky);color:#10223a;padding:14px max(16px,calc((100% - 1400px)/2));display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+header.top h1{font-size:clamp(22px,3vw,30px);flex:1 1 300px}
+header.top p{margin:2px 0 0;font-size:14px;font-family:Inter,sans-serif;font-weight:400}
+header.top button{background:#fff;color:#10223a;border-color:#10223a}
+header.top button.go{background:#10223a;color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(16px,calc((100% - 1400px)/2));border-bottom:1px solid var(--line)}
+.bar .grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bar .sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0;max-width:1400px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{padding:16px;background:var(--skyd);min-height:70vh;position:relative}
+.pagewrap{position:relative;margin:0 auto;box-shadow:0 2px 14px rgba(16,34,58,.25);background:var(--paper);touch-action:none}
+.pagewrap canvas{display:block;width:100%;height:auto}
+.pagewrap svg{position:absolute;inset:0;width:100%;height:100%}
+.banner{background:var(--acc);color:#10223a;padding:10px 14px;border-radius:8px;margin:0 auto 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:900px}
+.banner b{flex:1 1 220px}
+.banner button{background:#fff;color:#10223a;border-color:#10223a}
+.warn{background:light-dark(#fff1e6,#3a2312);border:1px solid var(--acc);padding:10px 14px;border-radius:8px;margin:0 auto 12px;max-width:900px;font-size:14px}
+aside{border-left:1px solid var(--line);padding:16px;background:var(--panel);display:flex;flex-direction:column;gap:18px}
+aside h2{font-size:20px}
+aside .card{display:flex;flex-direction:column;gap:10px}
+.hint{font-size:13px;color:var(--muted);margin:0}
+ol.order{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+ol.order li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px 4px 2px 2px}
+ol.order li.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+ol.order li.off{opacity:.65}
+.num{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:600;font-size:13px}
+.off .num{background:transparent;color:var(--muted);border:1px dashed var(--muted)}
+ol.order .pick{border:0;background:none;text-align:start;padding:4px;min-height:40px;font-weight:400;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ol.order .pick b{font-weight:600;margin-inline-end:6px}
+ol.order .mv{display:flex}
+ol.order .mv button{min-height:40px;min-width:36px;padding:0;border:0;background:none;font-size:16px}
+.drop{max-width:720px;margin:40px auto;border:3px dashed var(--ink);border-radius:16px;padding:48px 24px;text-align:center;background:var(--bg)}
+.drop h2{font-size:clamp(26px,4vw,40px);margin-bottom:10px}
+.drop.over,body.dragging .stage{outline:4px solid var(--acc);outline-offset:-4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px;background:var(--c)}
+.preview{max-width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px}
+.chk input{width:20px;height:20px}
+dialog{max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:14px;padding:0;max-width:640px;width:calc(100% - 32px);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(11,23,38,.55)}
+dialog .in{padding:22px;display:flex;flex-direction:column;gap:14px}
+dialog h2{font-size:26px}
+dialog ul{margin:0;padding-inline-start:20px;font-size:14px}
+.status{font-size:14px;min-height:1.5em}
+.done{border:2px solid #1e7a46;background:#eaf6ee;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.done .head{font-weight:700;color:#14532d;font-size:15px}
+.done .path{font-family:Consolas,ui-monospace,monospace;background:#fff;border:1px solid #b7dcc4;border-radius:6px;padding:4px 6px;word-break:break-all}
+.done .row{gap:6px}
+.pager{font-variant-numeric:tabular-nums;font-size:14px;padding:0 4px;display:flex;align-items:center;gap:6px;margin:0}
+.pager input{width:4.5em;min-height:40px;font-size:16px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:4px}
+svg .r{fill:var(--c);fill-opacity:.12;stroke:var(--c);stroke-width:1.6;vector-effect:non-scaling-stroke;cursor:pointer}
+svg .r.skip{fill-opacity:.04;stroke-dasharray:5 4;opacity:.55}
+svg .r.sel{stroke-width:4;fill-opacity:.22}
+svg .badge circle{fill:var(--c);stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke}
+svg .badge text{fill:#fff;font:600 10px Inter,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+svg .refmk circle{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke}
+svg .refmk.ok circle{stroke:#1e7a46;fill:rgba(30,122,70,.12)}
+svg .refmk.bad circle{stroke:#c62828;fill:rgba(198,40,40,.15);stroke-dasharray:2 1.5}
+svg .refmk.warn circle{stroke:#b26a00;fill:rgba(178,106,0,.12)}
+svg .refmk[data-jpi]{cursor:pointer}
+.lkbox{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+.lkbox ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.lkbox li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding-inline-start:10px;border-inline-start:4px solid #1e7a46}
+.lkbox li.bad{border-color:#c62828}.lkbox li.warn{border-color:#b26a00}
+.lkbox li .hint{flex-basis:100%;margin:0}
+button.lk{min-height:30px;padding:0 8px;font-size:13px}
+svg .tag{font:600 7px Inter,sans-serif;fill:var(--c);paint-order:stroke;stroke:#fff;stroke-width:2.5px;pointer-events:none}
+svg .draft{fill:rgba(255,122,26,.15);stroke:#ff7a1a;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+svg.mode-draw,svg.mode-draw .r,svg.mode-cut,svg.mode-cut .r{cursor:crosshair}
+svg .cutline{fill:rgba(255,122,26,.15);stroke:#ff7a1a;stroke-width:2;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;pointer-events:none}
+svg .cutdot{fill:#ff7a1a;stroke:#fff;stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+svg .cutdot.first{fill:#10223a}
+svg .sc text{fill:#10223a;font:600 9px Inter,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+svg.mode-order .r{cursor:copy}
+html{scrollbar-gutter:stable}
+svg .x{cursor:pointer}svg .x circle{fill:#fff;stroke:#10223a;stroke-width:1.2;vector-effect:non-scaling-stroke}
+svg .x path{stroke:#10223a;stroke-width:1.8;vector-effect:non-scaling-stroke;fill:none}
+svg .x:hover circle{fill:#ff7a1a}
+#ctx{position:fixed;z-index:60;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px;min-width:230px}
+#ctx button{display:flex;gap:8px;align-items:center;width:100%;border:0;background:none;text-align:start;min-height:40px;border-radius:6px;font-weight:400}
+#ctx button:hover,#ctx button:focus-visible{background:var(--skyd)}
+#ctx button[aria-checked=true]{font-weight:600}
+#ctx button[aria-checked=true]::after{content:"✓";margin-inline-start:auto}
+#ctx i{width:12px;height:12px;border-radius:3px;flex:none}
+#ctx .mh{margin:4px 10px;font-size:13px;color:var(--muted)}
+#ctx hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+#ctx .danger{color:light-dark(#b3261e,#ff8a80)}
+dialog.full{width:min(1560px,97vw);max-width:none;height:94vh;max-height:94vh;overflow:hidden;padding:0}
+dialog.full[open]{display:flex;flex-direction:column}
+.edtop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.edtop h2{font-size:24px}
+.edtop .sep{width:1px;height:28px;background:var(--line)}
+.edconfirm{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 18px;background:var(--acc);color:#10223a}
+.edconfirm[hidden]{display:none}
+.edconfirm b{flex:1 1 260px}
+.edbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.edpane{overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.edpane+.edpane{border-left:1px solid var(--line)}
+@media(max-width:1000px){.edbody{display:block;overflow:auto}.edpane{overflow:visible}.edpane+.edpane{border-left:0;border-top:1px solid var(--line)}}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tools .tl-l{font-size:13px;color:var(--muted);margin-inline:4px 2px}
+.tools button,.ctools button{min-height:40px;padding:0 10px;font-size:14px}
+.tools kbd{font:600 11px Inter,sans-serif;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-inline-start:4px;opacity:.7}
+.t-ch{box-shadow:inset 0 -3px 0 #1f6fb2}.t-rh{box-shadow:inset 0 -3px 0 #6c3fb5}
+.lyhint{min-height:2.6em;margin:0}
+.between{justify-content:space-between}
+button.sm{min-height:36px;font-size:13px;padding:0 10px}
+.ctools{display:flex;flex-wrap:wrap;gap:8px 14px}
+.ctools>div{display:flex;flex-wrap:wrap;gap:4px}
+.hist{position:relative}
+.hist summary{list-style:none;min-height:44px;display:flex;align-items:center;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:500}
+.hist summary::-webkit-details-marker{display:none}
+.histpop{position:absolute;right:0;top:calc(100% + 4px);z-index:20;width:300px;max-height:50vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px}
+.histpop ol{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.histpop button{width:100%;text-align:start;min-height:36px;border:0;background:none;font-weight:400;font-size:14px;border-radius:6px}
+.histpop button:hover,.histpop button:focus-visible{background:var(--skyd)}
+.hist.left .histpop{right:auto;left:0}
+#keysDlg table{border-collapse:collapse;width:100%;font-size:15px}#keysDlg td{padding:6px 8px;border-bottom:1px solid var(--line)}#keysDlg td:first-child{white-space:nowrap;font-weight:600}
+.histpop .now{font-size:13px;color:var(--muted);padding:4px 8px}
+h3.sub{font-size:18px;margin:4px 0 0}
+.libody{grid-template-columns:minmax(0,.85fr) minmax(0,1.35fr)}
+#liItems .bt{display:flex;gap:3px;flex:none}
+#capsDlg,#refsDlg,#xrefDlg{max-width:900px}
+.capsList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px}
+.capsList li{display:flex;gap:10px;align-items:flex-start;padding:6px;border-radius:6px}
+.capsList li:hover{background:var(--skyd)}
+.capsList .was{color:var(--muted);text-decoration:line-through;font-size:13px;display:block}
+.capsList .now{font-weight:500;display:block}
+.capsList .where{font-size:12px;color:var(--muted);display:block}
+.capsList mark{background:light-dark(#fff3b0,#5a4a00);color:inherit;border-radius:3px;padding:0 2px}
+.lstwrap{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:auto;max-height:46vh}
+.lstwrap canvas{display:block;width:100%;height:auto}
+.lprev{border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:var(--bg);font-size:15px}
+.lprev ul,.lprev ol{margin:2px 0;padding-inline-start:28px}
+.lvls{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+.lvls label{font-size:14px}
+#liItems{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+#liItems li{display:flex;align-items:center;gap:6px;border-radius:8px;padding:2px 4px}
+#liItems li:focus-within{background:var(--skyd)}
+#liItems .mk{flex:none;min-width:3.2em;text-align:end;font-weight:600;color:var(--muted)}
+#liItems input,#liItems textarea{flex:1;min-width:0;min-height:38px}
+#liItems li.para .mk{color:var(--muted);font-weight:400}
+#liItems button[aria-pressed=true]{background:#1f6fb2;color:#fff;border-color:#1f6fb2;font-weight:700}
+#liItems button{min-height:36px;min-width:36px;padding:0 6px;font-size:14px}
+#liItems li.bad input{outline:2px solid light-dark(#b3261e,#ff8a80)}
+.lprob{border-radius:8px;padding:8px 12px;margin:0}
+.lprob.ok{background:light-dark(#e3f4e6,#173d22)}
+.lprob.warn{background:light-dark(#fdecea,#4a1d1a)}
+.lprob ul{margin:4px 0 0;padding-inline-start:20px}
+.lywrap{max-height:none;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.lybox{position:relative;width:100%}
+.lybox canvas{display:block;width:100%;height:auto}
+.lybox svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#lySvg.m-row{cursor:row-resize}#lySvg.m-col{cursor:col-resize}#lySvg.m-title{cursor:s-resize}#lySvg.m-ch,#lySvg.m-rh,#lySvg.m-dc{cursor:pointer}
+#lySvg .ln{stroke:#e8590c;stroke-width:2.5;vector-effect:non-scaling-stroke}
+#lySvg .hit{stroke:transparent;stroke-width:14;vector-effect:non-scaling-stroke;cursor:grab}
+#lySvg.m-move .hit:hover+.ln,#lySvg .ln.drag{stroke:#10223a;stroke-width:3.5}
+#lySvg .tl{stroke:#6c3fb5;stroke-width:2.5;stroke-dasharray:8 5;vector-effect:non-scaling-stroke}
+#lySvg .tband{fill:#6c3fb5;fill-opacity:.12}
+#lySvg .hc{fill:#1f6fb2;fill-opacity:.18}#lySvg .hc.rh{fill:#6c3fb5}#lySvg .hl.rh{fill:#6c3fb5}
+#lySvg .hl{font:700 8px Inter,sans-serif;fill:#1f6fb2;paint-order:stroke;stroke:#fff;stroke-width:2px}
+#lySvg .frame{fill:none;stroke:#e8590c;stroke-width:2.5;vector-effect:non-scaling-stroke}
+#lySvg .xh circle{fill:#fff;stroke:#10223a;stroke-width:1.2;vector-effect:non-scaling-stroke;cursor:pointer}
+#lySvg .xh path{stroke:#10223a;stroke-width:1.6;vector-effect:non-scaling-stroke;pointer-events:none}
+#lySvg .xh:hover circle{fill:#ff7a1a}
+.edbar{display:flex;flex-wrap:wrap;gap:10px 18px}
+.edbar .g{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.edbar .g>span{font-size:13px;color:var(--muted);width:100%}
+.edbar button{min-height:40px;padding:0 10px;font-size:14px}
+.edwrap{max-height:none;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table.ed{border-collapse:collapse}
+table.ed td{border:1px solid var(--line);padding:0;position:relative;vertical-align:top;min-width:120px}
+table.ed td.h{background:light-dark(#dce6f2,#1d3a5c)}
+table.ed td.h textarea{font-weight:600}
+table.ed td.h.rh{background:light-dark(#ece3f7,#33245a)}
+table.ed td.s{box-shadow:inset 0 0 0 3px var(--acc)}
+table.ed textarea{display:block;width:100%;min-width:120px;border:0;border-radius:0;background:transparent;padding:18px 8px 6px;font-size:15px;resize:vertical;field-sizing:content;min-height:52px}
+table.ed .tg{position:absolute;top:2px;left:8px;font-size:11px;color:var(--muted);pointer-events:none}
+table.ed thead th,table.ed tbody th{background:var(--panel);padding:2px;position:sticky;top:0;z-index:1}
+table.ed tbody th{left:0;top:auto}
+table.ed .hd{min-height:32px;padding:0 8px;font-size:12px;border:0;background:none;white-space:nowrap}
+table.tprev{border-collapse:collapse;font-size:13px;width:100%}
+table.tprev caption{text-align:start;margin-bottom:4px}
+table.tprev th,table.tprev td{border:1px solid var(--line);padding:4px 6px;text-align:start;vertical-align:top}
+table.tprev th{background:light-dark(#dce6f2,#1d3a5c)}table.tprev th[scope=row]{background:light-dark(#ece3f7,#33245a)}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+legend{font-weight:600;padding:0 4px}
+.pnrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.pnrow input{width:4.6em;min-height:40px;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--bg)}
+.pnrow select{width:auto;min-height:40px}
+.pnrow button{min-height:40px;padding:0 10px}
+@media(prefers-reduced-motion:no-preference){ol.order li{transition:box-shadow .15s}}
+
+/* ---------- look: a calm, professional editor (layout and behaviour unchanged) ---------- */
+:root{--brand:#1240e0;--brandd:#0d31b3;--brandp:light-dark(#eef2ff,#16204a);
+--bg:light-dark(#ffffff,#0f1322);--ink:light-dark(#0b1020,#e6e9f2);--muted:light-dark(#566078,#9aa3b8);
+--line:light-dark(#dfe3ec,#262d45);--line2:light-dark(#c9cfdc,#353d5a);--panel:light-dark(#f7f8fb,#12172a);
+--canvas:light-dark(#e6e9f0,#080b16);--skyd:light-dark(#eef2ff,#1a2350);--acc:#1240e0;--acci:light-dark(#1240e0,#8ea6ff);
+--focus:light-dark(#1240e0,#8ea6ff);--shadow:0 1px 2px rgba(11,16,32,.06),0 1px 1px rgba(11,16,32,.04)}
+body{font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Space Grotesk",Inter,"Segoe UI",sans-serif;font-weight:600;letter-spacing:-.01em}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 12px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);font-weight:500;font-size:14px;box-shadow:var(--shadow);transition:background-color .12s,border-color .12s,color .12s}
+button:hover:not(:disabled){border-color:var(--ink);background:light-dark(#f4f6fa,#171d33)}
+button.go{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+button.go:hover:not(:disabled){background:var(--brandd);border-color:var(--brandd)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.ico{width:40px;padding:0}
+button:disabled{opacity:.4;box-shadow:none}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+select,input[type=text],input[type=number],textarea{border:1px solid var(--line2);border-radius:7px;background:var(--bg)}
+select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--focus);outline-offset:0;border-color:var(--focus)}
+label{font-size:13.5px}
+
+header.top{background:var(--brand);color:#fff;padding:10px max(16px,calc((100% - 1400px)/2));gap:10px 16px;min-height:64px}
+header.top .brand{flex:1 1 320px;display:flex;align-items:center;gap:12px}
+header.top .logo{width:40px;height:40px;flex:none}
+header.top h1{font-size:19px;color:#fff;flex:none}
+header.top p{margin:1px 0 0;font-size:13px;color:#d6dfff}
+header.top .fname{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:#fff;background:rgba(255,255,255,.14);border-radius:999px;padding:5px 12px}
+header.top button{background:transparent;color:#fff;border-color:rgba(255,255,255,.55);box-shadow:none}
+header.top button:hover:not(:disabled){background:rgba(255,255,255,.12);border-color:#fff}
+header.top button.go{background:#fff;color:var(--brand);border-color:#fff}
+header.top button.go:hover:not(:disabled){background:#e4eaff;border-color:#e4eaff}
+header.top button.go:disabled{opacity:.55}
+
+.bar{background:var(--bg);gap:8px;padding:8px max(16px,calc((100% - 1400px)/2));border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;box-shadow:0 1px 0 var(--line),0 4px 12px -8px rgba(11,16,32,.18)}
+.bar .grp{gap:4px}
+.bar .sep{height:26px;margin:0 6px;background:var(--line)}
+.bar .grp.seg{background:light-dark(#eef0f5,#171c30);border-radius:9px;padding:3px;gap:2px}
+.bar .grp.seg button{border-color:transparent;background:transparent;box-shadow:none;min-height:36px}
+.bar .grp.seg button:hover{background:light-dark(#e2e6ef,#20263d);border-color:transparent}
+.bar .grp.seg button[aria-pressed=true]{background:var(--bg);color:var(--brand);border-color:var(--line);box-shadow:0 1px 3px rgba(11,16,32,.14)}
+:root:not([data-theme=light]) .bar .grp.seg button[aria-pressed=true]{color:light-dark(var(--brand),#a9bbff)}
+.hist summary{min-height:40px;gap:7px;border-color:var(--line2);border-radius:7px;font-size:14px;box-shadow:var(--shadow)}
+.pager{font-size:13.5px;color:var(--muted)}
+.pager input{min-height:40px;border-color:var(--line2);border-radius:7px;color:var(--ink)}
+
+main{max-width:1400px;min-height:calc(100dvh - 64px)}
+main:has(> aside[hidden]){grid-template-columns:minmax(0,1fr)}
+.stage{min-height:calc(100dvh - 64px)}
+.stage{background:var(--canvas);padding:24px 20px}
+.pagewrap{box-shadow:0 0 0 1px rgba(11,16,32,.08),0 8px 28px rgba(11,16,32,.16);border-radius:2px}
+.banner{background:var(--brand);color:#fff;border-radius:10px;padding:10px 12px 10px 16px;box-shadow:0 6px 18px -8px rgba(18,64,224,.6)}
+.banner b{font-weight:500}
+.banner button{background:#fff;color:var(--brand);border-color:#fff}
+.warn{background:light-dark(#fff8eb,#2b2112);border:1px solid light-dark(#f0c674,#6b5222);border-radius:10px}
+
+aside{background:var(--bg);border-left:1px solid var(--line);padding:0;gap:0}
+aside>.card{padding:18px 20px;border-bottom:1px solid var(--line);gap:10px}
+aside h2{font-size:16px;font-weight:600}
+aside h3{font-size:14px}
+.hint{font-size:13px;line-height:1.45}
+ol.order{gap:6px}
+ol.order li{border-color:var(--line);border-radius:9px;background:var(--bg);box-shadow:var(--shadow);padding:3px 4px 3px 5px}
+ol.order li:hover{border-color:var(--line2)}
+ol.order li.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand),0 4px 12px -6px rgba(18,64,224,.5)}
+.num{width:28px;height:28px;font-size:12.5px;background:light-dark(#0b1020,#e6e9f2)}
+ol.order li.on .num{background:var(--brand);color:#fff}
+ol.order .pick{font-size:13.5px}
+ol.order .mv button{min-height:36px;min-width:34px;border-radius:6px;box-shadow:none;color:var(--muted)}
+ol.order .mv button:hover{background:var(--panel);color:var(--ink)}
+.legend{gap:6px 14px;font-size:12.5px}
+
+.drop{max-width:640px;margin:56px auto;border:1.5px dashed var(--line2);border-radius:16px;padding:44px 32px 36px;background:var(--bg);box-shadow:0 10px 30px -16px rgba(11,16,32,.3)}
+.drop .dropic{width:64px;height:64px;color:var(--ink);margin-bottom:12px}
+.drop h2{font-size:clamp(24px,3.4vw,32px);margin-bottom:10px}
+.drop>p{color:var(--muted);max-width:46ch;margin:0 auto 22px}
+.drop .row button{min-height:44px}
+body.dragging .drop{border-color:var(--brand);background:var(--brandp)}
+.drop.over,body.dragging .stage{outline:3px solid var(--brand);outline-offset:-3px}
+
+dialog{border-radius:14px;box-shadow:0 24px 60px rgba(11,16,32,.35),0 0 0 1px rgba(11,16,32,.06)}
+dialog::backdrop{background:rgba(8,11,22,.5);backdrop-filter:blur(2px)}
+dialog .in{padding:24px;gap:14px}
+dialog .in>h2:first-child{font-size:22px;padding-bottom:12px;margin-bottom:2px;border-bottom:1px solid var(--line)}
+dialog .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+fieldset{border-color:var(--line);border-radius:10px;background:var(--panel)}
+.edtop{background:var(--bg);padding:12px 20px;box-shadow:0 1px 0 var(--line)}
+.edtop h2{font-size:20px}
+.edconfirm{background:var(--brand);color:#fff}
+.edconfirm button{background:#fff;color:var(--brand);border-color:#fff}
+.tools button,.ctools button,.edbar button{min-height:36px;font-size:13.5px}
+.tools kbd{font:600 10.5px Inter,sans-serif;opacity:.6;border-radius:4px}
+.histpop,#ctx{border-radius:10px;box-shadow:0 12px 32px rgba(11,16,32,.22),0 0 0 1px rgba(11,16,32,.05)}
+#ctx button,.histpop button{box-shadow:none;justify-content:flex-start}
+#ctx button:hover,#ctx button:focus-visible,.histpop button:hover,.histpop button:focus-visible{background:var(--brandp)}
+ol.order .pick,.histpop button,#liItems button,table.ed .hd,button.lk{box-shadow:none}
+ol.order .pick{justify-content:flex-start;display:block}
+.done{border:1px solid light-dark(#9fd3b1,#2b6a44);background:light-dark(#eefaf2,#10261a);border-radius:10px;padding:12px 14px}
+.done .head{color:light-dark(#14532d,#8be0a8)}
+.done .path{background:var(--bg);border-color:light-dark(#b7dcc4,#2b6a44)}
+.lkbox{border-radius:10px;background:var(--panel)}
+
+/* Word view: the document as Word will show it */
+.wvbar{max-width:816px;margin:0 auto 12px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.wvbar .hint{flex:1 1 100%}
+.linkform{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.wvbar .wvpg{flex:1 1 100%;font:600 15px/1.3 "Space Grotesk",Inter,sans-serif}
+.wvpaper [data-pi],#wordView{scroll-margin-top:190px}
+.wvpaper .pgmark{position:relative;height:0;margin:14px 0 18px;border-top:1px dashed #c9cfdc}
+.wvpaper .pgmark:first-child{margin-top:0}
+.wvpaper .pgmark span{position:absolute;right:0;top:-9px;background:#fff;padding:0 0 0 8px;font:500 11px Inter,sans-serif;color:#566078}
+.wvpaper .brk.first{margin-top:calc(-1 * clamp(28px,11.75%,96px) + 18px)}
+.wvbar .chk{min-height:36px;font-weight:400}
+.wvbar button{min-height:36px}
+.wvpaper{max-width:816px;margin:0 auto;background:#fff;color:#000;padding:clamp(28px,11.75%,96px);box-shadow:0 0 0 1px rgba(11,16,32,.08),0 8px 28px rgba(11,16,32,.16);
+  font:14.667px/1.15 Calibri,Carlito,"Segoe UI",Arial,sans-serif;color-scheme:light;min-height:1056px;position:relative}
+.wvpaper .b{position:relative;cursor:pointer;border-radius:2px;outline:1px solid transparent;outline-offset:3px}
+.wvpaper .b:hover{outline-color:#c3cdf5}
+.wvpaper .b.sel{outline:2px solid #1240e0;background:rgba(18,64,224,.05)}
+.wvpaper .b.out{opacity:.38}
+.wvpaper.tags .b::before{content:attr(data-sty);position:absolute;right:calc(100% + 10px);top:2px;font:500 10.5px/1.2 Inter,sans-serif;color:#566078;white-space:nowrap;text-align:right;max-width:clamp(20px,10vw,84px);overflow:hidden;text-overflow:ellipsis}
+.wvpaper.tags .b.miss::before{color:#b3261e;font-weight:600}
+.wvpaper p{margin:0 0 10.667px;line-height:1.15}
+.wvpaper h1,.wvpaper h2,.wvpaper h3,.wvpaper h4{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#1F3864;font-weight:700;letter-spacing:0;line-height:1.15}
+.wvpaper h1{font-size:24px;margin:16px 0 8px}.wvpaper h2{font-size:20px;margin:16px 0 6.667px}.wvpaper h3{font-size:17.333px;margin:13.333px 0 5.333px}.wvpaper h4{font-size:14.667px;margin:13.333px 0 5.333px}
+.wvpaper .cap{font-weight:700;color:#1F3864;margin:10.667px 0 5.333px}
+.wvpaper .note{font-size:13.333px;margin:0 0 6.667px}
+.wvpaper .poem{margin:0 0 16px;line-height:1.25}
+.wvpaper .li{margin:0 0 10.667px;padding-left:calc(.5in * var(--l) );text-indent:-.25in}
+.wvpaper .li .mk{display:inline-block;width:.25in;text-indent:0}
+.wvpaper .li.c{text-indent:0}
+.wvpaper a,.wvpaper .lnk{color:#0563C1;text-decoration:underline}
+.wvpaper sup{font-size:.7em;line-height:0}
+.wvpaper table{border-collapse:collapse;width:100%;margin:0 0 10.667px;font-size:14.667px}
+.wvpaper th,.wvpaper td{border:1px solid #000;padding:2px 7px;text-align:left;vertical-align:top}
+.wvpaper th{font-weight:700;background:#f2f2f2}
+.wvpaper figure{margin:0 0 10.667px}
+.wvpaper figure img,.wvpaper figure .ph{display:block;max-width:100%;height:auto}
+.wvpaper figure .ph{background:#eef0f5;border:1px dashed #b8c0d4;display:grid;place-items:center;color:#566078;font:13px Inter,sans-serif}
+.wvpaper .deco img{outline:1px dashed #9aa3b8;outline-offset:2px}
+.wvpaper .brk{border:0;border-top:1px dashed #9aa3b8;margin:18px calc(-1 * clamp(28px,11.75%,96px));height:0;position:relative;overflow:visible}
+.wvpaper .brk::after{content:"Page break";position:absolute;left:50%;top:-9px;transform:translateX(-50%);background:#fff;padding:0 8px;font:12px Inter,sans-serif;color:#566078}
+.wvpaper .fns{border-top:1px solid #000;width:2in;margin:24px 0 8px}
+.wvpaper .spk{margin:0 0 10.667px}
+.wvpaper .empty{color:#566078;font:15px/1.5 Inter,sans-serif;text-align:center;padding:60px 0}
+@media(max-width:700px){header.top .bt p{display:none}header.top h1{font-size:17px}}
+@media(max-width:1000px){.bar{position:static}.bar .sep{display:none}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+#exportDlg[data-mode="pdf"] .wordOnly,#exportDlg:not([data-mode="pdf"]) .pdfOnly{display:none!important}
+#tagReport ul{margin:4px 0 0;padding-inline-start:20px}#tagReport li{margin:2px 0}
+#exTypeBox select{font-size:1rem;font-weight:600}
+#rgCustom:disabled{opacity:.5}
+
+/* OCR */
+.ocrflag{fill:rgba(255,145,0,.16);stroke:#e66a00;stroke-width:.9;stroke-dasharray:2.5 1.5;pointer-events:none}
+svg.mode-select .ocrflag{pointer-events:all;cursor:pointer}
+.ocrflag:hover{fill:rgba(255,145,0,.32)}
+#ocrDlg .ocrHead{padding:18px 22px 10px;border-bottom:1px solid var(--line,#ddd)}
+#ocrDlg .ocrHead h2{margin:0 0 4px}
+#ocrDlg .ocrHead p{margin:0 0 10px}
+.ocrOpts{gap:8px 18px;flex-wrap:wrap;align-items:center}
+.ocrOpts label{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
+.ocrMain label[for="ocrFix"]{display:block;margin-bottom:4px}
+.ocrBody{flex:1;display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);min-height:0}
+.ocrSide{border-inline-end:1px solid var(--line,#ddd);overflow:auto;padding:12px}
+#ocrList{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+#ocrList button{width:100%;text-align:start;display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:8px;border:1px solid transparent;background:none;color:inherit;font:inherit;font-size:14px;min-height:0}
+#ocrList button[aria-current="true"]{border-color:#e66a00;background:rgba(255,145,0,.1)}
+#ocrList .w{font-weight:600;font-family:ui-monospace,Consolas,monospace}
+#ocrList .s{margin-inline-start:auto;font-size:12px;opacity:.75;white-space:nowrap}
+#ocrList .done .w{opacity:.55}
+.ocrMain{overflow:auto;padding:16px 22px;display:flex;flex-direction:column;gap:12px}
+.ocrPics{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:14px;align-items:end}
+.ocrPics>div{display:flex;flex-direction:column;gap:4px}
+.ocrPics canvas{width:100%;height:auto;background:#fff;border:1px solid var(--line,#ccc);border-radius:6px}
+.ocrWhy{margin:0;display:flex;gap:6px;flex-wrap:wrap}
+.ocrWhy span{background:rgba(255,145,0,.14);border:1px solid rgba(230,106,0,.45);border-radius:20px;padding:2px 10px;font-size:13px}
+#ocrFix{font-size:22px;font-family:ui-monospace,Consolas,monospace;max-width:520px;width:100%}
+#ocrSugg button{font-family:ui-monospace,Consolas,monospace}
+@media(max-width:760px){.ocrBody{grid-template-columns:1fr}.ocrSide{max-height:30vh;border-inline-end:0;border-bottom:1px solid var(--line,#ddd)}.ocrPics{grid-template-columns:1fr}}
+.warn.ok{background:light-dark(#eef3ff,#16203a);border-color:light-dark(#b8c8f5,#33467a)}
+
+/* math */
+#mathDlg{max-width:860px}
+#mathPdf{max-width:100%;height:auto;background:#fff;border:1px solid var(--line,#ccc);border-radius:6px;display:block}
+#mathFieldBox math-field{display:block;width:100%;font-size:26px;padding:8px 10px;border:1px solid var(--line,#bbb);border-radius:8px;background:#fff;color:#111}
+#mathFieldBox math-field:focus-within{outline:3px solid var(--brand,#1240e0);outline-offset:1px}
+#mathDlg .lbl{display:block;font-weight:600;margin-bottom:4px}
+#mathTex{font-family:ui-monospace,Consolas,monospace;width:100%}
+.mathPrev{font-size:20px;padding:10px;background:#fff;color:#111;border:1px solid var(--line,#ddd);border-radius:8px;overflow-x:auto;min-height:1em}
+.mathPrev:empty{display:none}
+.wvpaper math[display="block"]{display:block;margin:8px 0 12px;font-size:16px}
+
+/* ===== v7 layout: one calm toolbar, full-width workspace, quieter chrome (2026-12-15) ===== */
+:root{--hdr:52px;--bar:52px;--side:372px;--r:8px}
+body{background:var(--canvas)}
+header.top{min-height:var(--hdr);padding:6px 16px;gap:12px;box-shadow:inset 0 -1px 0 rgba(255,255,255,.08)}
+header.top .brand{gap:10px}
+header.top .logo{width:30px;height:30px}
+header.top .bt{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+header.top h1{font-size:16px;font-weight:600;letter-spacing:-.005em}
+header.top h1 span{font-weight:400;color:#c9d5ff}
+header.top p{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#c9d5ff;margin:0}
+header.top p .ic{width:13px;height:13px}
+header.top .fname{font-size:12.5px;padding:4px 12px;max-width:360px}
+header.top button{min-height:34px;font-size:13.5px;border-radius:var(--r)}
+
+.bar{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding:8px 16px;min-height:var(--bar);box-shadow:0 1px 0 var(--line)}
+@media(max-width:1000px){.bar{flex-wrap:wrap}}
+.bar::-webkit-scrollbar{display:none}
+.bar .grow{flex:1 1 8px}
+.bar .sep{flex:none;width:1px;height:22px;margin:0 4px;background:var(--line)}
+.bar button,.bar .hist summary{min-height:34px;font-size:13.5px;border-radius:var(--r);box-shadow:none;white-space:nowrap}
+.bar button:not(.go):not([aria-pressed]),.bar .hist summary{border-color:transparent;background:transparent;color:var(--ink)}
+.bar button:not(.go):not([aria-pressed]):hover:not(:disabled),.bar .hist summary:hover{background:light-dark(#eef0f5,#1a2036);border-color:transparent}
+.bar button.ico,.bar .hist.ico summary{width:34px;min-width:34px;padding:0;justify-content:center}
+.bar .grp{flex:none;display:flex;align-items:center;gap:2px}
+.bar .grp.seg{padding:3px;border-radius:10px}
+.bar .grp.seg button{min-height:30px;padding:0 10px;border-radius:7px;font-size:13px}
+.bar .grp.split{gap:1px}
+.bar .grp.split button.go{min-height:34px}
+.bar .grp.split button.go:first-child{border-radius:var(--r) 0 0 var(--r)}
+.bar .grp.split button.more{border-radius:0 var(--r) var(--r) 0;width:30px;padding:0;border-left:1px solid rgba(255,255,255,.35)}
+.bar .menubtn .chev{width:14px;height:14px;margin-left:-2px;opacity:.7}
+.bar .menubtn:popover-open,.bar [aria-expanded=true]{background:light-dark(#eef0f5,#1a2036)}
+.pager{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:0 2px}
+.pager input{width:52px;min-height:32px;text-align:center;padding:0 4px;font-variant-numeric:tabular-nums}
+#pageOf{white-space:nowrap;font-variant-numeric:tabular-nums}
+/* narrow windows: tools become icons */
+@media(max-width:1600px){.bar .grp.seg[aria-label=Tool] .lbl{display:none}.bar .grp.seg[aria-label=Tool] button{padding:0 8px}}
+@media(max-width:1340px){.bar .grp.seg[aria-label=View] button{font-size:0;gap:0;padding:0 8px}.bar .grp.seg[aria-label=View] button .ic{font-size:14px}.bar .sep{display:none}}
+.bar{flex-wrap:wrap;row-gap:6px}
+
+/* drop-down menus */
+.menu[popover]{margin:0;inset:auto;position:fixed;min-width:268px;max-width:340px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);
+  box-shadow:0 16px 40px -12px rgba(11,16,32,.35),0 2px 6px rgba(11,16,32,.08)}
+.menu button{display:flex;width:100%;justify-content:flex-start;align-items:flex-start;gap:10px;min-height:0;padding:8px 10px;border:0;border-radius:8px;background:transparent;box-shadow:none;text-align:left;font-size:13.5px;font-weight:500;color:var(--ink)}
+.menu button .ic{flex:none;margin-top:1px;color:var(--muted)}
+.menu button span{display:flex;flex-direction:column;gap:1px}
+.menu button small{font-size:12px;font-weight:400;color:var(--muted)}
+.menu button:hover:not(:disabled),.menu button:focus-visible{background:var(--brandp);outline:none}
+.menu button:hover:not(:disabled) .ic{color:var(--brand)}
+.menu button.danger:hover:not(:disabled){background:light-dark(#fdecec,#3a1717)}
+.menu button.danger:hover:not(:disabled) .ic{color:light-dark(#b42318,#ff8a80)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.menu .mh{margin:6px 10px 2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+
+/* workspace fills the window: page in the middle, details panel docked right */
+main{max-width:none;margin:0;grid-template-columns:minmax(0,1fr) var(--side);min-height:calc(100dvh - var(--hdr) - var(--bar))}
+main:has(> aside[hidden]){grid-template-columns:minmax(0,1fr)}
+.stage{min-height:0;padding:28px 24px 48px}
+aside{position:sticky;top:var(--bar);align-self:start;height:calc(100dvh - var(--bar));overflow:auto;scrollbar-gutter:stable;border-left:1px solid var(--line);background:var(--bg)}
+aside>.card{padding:16px 18px}
+aside h2{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+aside #detail h2{font-size:15px;letter-spacing:0;text-transform:none;color:var(--ink)}
+aside .hint{color:var(--muted)}
+aside .keycard summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+aside .keycard summary::-webkit-details-marker{display:none}
+aside .keycard summary::after{content:"";width:8px;height:8px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+aside .keycard[open] summary::after{transform:rotate(-135deg) translateY(-2px)}
+aside .keycard[open] summary{margin-bottom:10px}
+ol.order li{box-shadow:none}
+@media(max-width:900px){aside{position:static;height:auto}}
+
+.drop{max-width:620px;padding:48px 40px 36px}
+.drop h2{font-size:28px;margin-bottom:14px}
+.drop .fmts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 auto 22px;max-width:none}
+.drop .fmts span{font-size:12px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--brandp);color:light-dark(var(--brand),#a9bbff)}
+.drop .steps{list-style:none;counter-reset:st;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 24px;padding:0;text-align:left}
+.drop .steps li{counter-increment:st;font-size:13px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 12px 12px 12px}
+.drop .steps li::before{content:counter(st);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px;font-weight:600;margin-bottom:8px}
+.drop .steps b{display:block;color:var(--ink);font-size:14px;margin-bottom:2px}
+.drop>.hint{margin:16px auto 0;color:var(--muted)}
+@media(max-width:600px){.drop .steps{grid-template-columns:1fr}}
+/* side panel: small action buttons sit side by side */
+#detail,#detail div:has(> .row > button.sm:only-child){display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px 6px}
+#detail>*,#detail div:has(> .row > button.sm:only-child)>*{flex:1 1 100%;min-width:0}
+#detail div>.row.row:has(> button.sm:only-child),#detail>.row.row:has(> #dDel){flex:0 0 auto}
+#detail button.sm{min-height:32px;font-size:13px}
+
+/* app shell: header and toolbar stay put; the page area fills the rest of the window and the page fits inside it */
+body:has(#pageArea:not([hidden])){height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body:has(#pageArea:not([hidden]))>main{flex:1 1 auto;min-height:0;height:auto}
+body:has(#pageArea:not([hidden])) .stage{height:100%;overflow:auto;padding:16px 16px 12px;scrollbar-gutter:stable}
+body:has(#pageArea:not([hidden])) aside{position:static;height:100%;top:auto}
+body:has(#pageArea:not([hidden])) .bar{position:static}
+
+#lySvg .grid{fill:none;stroke:#1f6fb2;stroke-opacity:.22;stroke-width:.6;vector-effect:non-scaling-stroke;pointer-events:none}
+#lySvg .ghost{stroke:#e8590c;stroke-width:2;stroke-dasharray:6 4;stroke-opacity:.75;vector-effect:non-scaling-stroke;pointer-events:none}
+#lySvg .ghost.down{stroke-width:3;stroke-dasharray:none;stroke-opacity:1;filter:drop-shadow(0 0 2px rgba(232,89,12,.6))}
+#lySvg .ghost.t{stroke:#6c3fb5}
+#lySvg.m-row,#lySvg.m-col,#lySvg.m-title{cursor:crosshair}
+.gridopts{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.gridopts select{min-height:34px;padding:0 8px}
+/* Word view v8: a real Letter sheet that fits the window like the page view, zoom buttons scale it */
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wvbar{max-width:none;margin:0 0 12px;flex-wrap:wrap;justify-content:center;gap:4px 14px}
+.wvbar .wvpg{flex:0 1 auto;font-size:14px;margin-right:auto}
+.wvpaper{width:816px;max-width:none;box-sizing:border-box}
+.wvpaper.one{min-height:1056px}
+</style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M6 3l12 7.5-5.2 1.3L10.5 17z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 4h16v16H4z" stroke-dasharray="3 2.5"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.6L20 18M8.2 16.4L20 6"/></symbol>
+  <symbol id="i-order" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4.5h1.5V8M4 8h3M4 14h3l-3 4h3"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M17 3v3M20.5 6.5L18.5 8.5M21 11h-3M13 4l1.5 1.5"/></symbol>
+  <symbol id="i-clear" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M4 19h9M8.5 19V8L6 9.5M16 4.5h2V10M16 10h4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1.2 1.2M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1.2-1.2"/></symbol>
+  <symbol id="i-case" viewBox="0 0 24 24"><path d="M3 18L7.5 6 12 18M4.7 14h5.6M19 11.5a3 3 0 1 0 0 6M19 9.5V18"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><path d="M3 6.5h18v11H3zM7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 6.5h6.5l2 2H21V19H3z"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 15.5h6"/></symbol>
+  <symbol id="i-word" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM7.5 8.5l1.6 7 2.9-5.5 2.9 5.5 1.6-7"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9.5h8M8 12.5h8M8 15.5h5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.5 4.5a4 4 0 0 0-5 5L4 15l5 5 5.5-5.5a4 4 0 0 0 5-5l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4M12 7.5V12l3 2"/></symbol>
+</svg>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="22" height="30" rx="2.5" fill="#fff"/><rect x="11" y="10" width="14" height="3" fill="#0a0d18"/><rect x="11" y="16" width="14" height="2" fill="#9db1ff"/><rect x="11" y="20.5" width="14" height="2" fill="#9db1ff"/><rect x="11" y="25" width="9" height="2" fill="#9db1ff"/><circle cx="29" cy="29" r="8.5" fill="#0a0d18" stroke="#fff" stroke-width="1.5"/><path d="M25 26l1.6 6 2.4-5 2.4 5 1.6-6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <div class="bt">
+      <h1>PDF to Word <span>accessibility converter</span></h1>
+      <p><svg class="ic"><use href="#i-lock"/></svg>Files stay on this computer. Nothing is uploaded.</p>
+    </div>
+  </div>
+  <span class="fname" id="fileName" hidden></span>
+  <button id="openBtn" type="button" title="Open a PDF, PowerPoint or picture"><svg class="ic"><use href="#i-open"/></svg>Open file</button>
+  <button id="exportBtn" class="go" type="button" disabled><svg class="ic"><use href="#i-export"/></svg>Export</button>
+  <input id="file" type="file" accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.png,.jpg,.jpeg,.jfif,.gif,.webp,.bmp,.tif,.tiff" multiple class="sr" tabindex="-1" aria-hidden="true">
+</header>
+
+<div class="bar" id="toolbar" hidden>
+  <div class="grp seg" role="group" aria-label="View">
+    <button type="button" data-view="page" aria-pressed="true" title="The PDF or slide with its blocks (W swaps)"><svg class="ic"><use href="#i-page"/></svg>Page</button>
+    <button type="button" data-view="word" aria-pressed="false" title="How the Word file will look, updated as you work (W swaps)"><svg class="ic"><use href="#i-word"/></svg>Word view</button>
+  </div>
+  <div class="grp seg" role="group" aria-label="Tool">
+    <button type="button" data-mode="select" aria-pressed="true" title="Select blocks (V)"><svg class="ic"><use href="#i-select"/></svg><span class="lbl">Select</span></button>
+    <button type="button" data-mode="draw" aria-pressed="false" title="Draw a box around content (B)"><svg class="ic"><use href="#i-box"/></svg><span class="lbl">Draw box</span></button>
+    <button type="button" data-mode="cut" aria-pressed="false" title="Cut a shape around content (S)"><svg class="ic"><use href="#i-cut"/></svg><span class="lbl">Cut shape</span></button>
+    <button type="button" data-mode="order" aria-pressed="false" title="Click blocks in reading order (O)"><svg class="ic"><use href="#i-order"/></svg><span class="lbl">Click to order</span></button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="grp split" role="group" aria-label="Auto tag">
+    <button type="button" id="tagPage" class="go" title="Find headings, paragraphs, lists, tables and images on this page (A)"><svg class="ic"><use href="#i-wand"/></svg>Auto tag page</button>
+    <button type="button" class="go more" popovertarget="mnTag" aria-label="More tagging and order options" title="More tagging and order options"><svg class="ic"><use href="#i-down"/></svg></button>
+  </div>
+  <div class="menu" id="mnTag" popover role="menu" aria-label="Tagging and order">
+    <button type="button" id="tagAll" role="menuitem"><svg class="ic"><use href="#i-wand"/></svg><span>Auto tag all pages<small>Every page in the document</small></span></button>
+    <hr>
+    <button type="button" id="autoPage" role="menuitem"><svg class="ic"><use href="#i-sort"/></svg><span>Auto order page<small>Reading order for this page</small></span></button>
+    <button type="button" id="autoAll" role="menuitem"><svg class="ic"><use href="#i-sort"/></svg><span>Auto order all pages</span></button>
+    <hr>
+    <button type="button" id="clearPage" role="menuitem" class="danger"><svg class="ic"><use href="#i-clear"/></svg><span>Clear page<small>Remove every block on this page</small></span></button>
+  </div>
+  <button type="button" class="menubtn" popovertarget="mnTools" title="OCR, notes, links and text fixes"><svg class="ic"><use href="#i-tools"/></svg>Tools<svg class="ic chev"><use href="#i-down"/></svg></button>
+  <div class="menu" id="mnTools" popover role="menu" aria-label="Tools">
+    <p class="mh">Scanned pages</p>
+    <button type="button" id="ocrBtn" role="menuitem"><svg class="ic"><use href="#i-scan"/></svg><span>Read text (OCR)<small>Turn scanned pages into real text</small></span></button>
+    <button type="button" id="verifyBtn" role="menuitem" disabled><svg class="ic"><use href="#i-check"/></svg><span>Verify text<small>Check words OCR may have misread</small></span></button>
+    <hr><p class="mh">Links</p>
+    <button type="button" id="refsBtn" role="menuitem"><svg class="ic"><use href="#i-note"/></svg><span>Link notes<small>Connect note numbers to their notes</small></span></button>
+    <button type="button" id="xrefBtn" role="menuitem"><svg class="ic"><use href="#i-link"/></svg><span>Cross-references<small>Link "see Table 2", "page 12" and more</small></span></button>
+    <hr><p class="mh">Text</p>
+    <button type="button" id="capsBtn" role="menuitem"><svg class="ic"><use href="#i-case"/></svg><span>Fix capitals<small>ALL CAPS to normal case, acronyms kept</small></span></button>
+  </div>
+  <span class="grow"></span>
+  <div class="grp tight" role="group" aria-label="Edit">
+    <button type="button" id="undoBtn" class="ico" disabled aria-keyshortcuts="Control+Z" aria-label="Undo" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
+    <button type="button" id="redoBtn" class="ico" disabled aria-keyshortcuts="Control+Y" aria-label="Redo" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
+    <details class="hist left ico" id="mainHistBox"><summary aria-label="History" title="History of changes"><svg class="ic"><use href="#i-hist"/></svg></summary><div class="histpop"><p class="hint">Click a change to undo back to just before it.</p><ol id="mainHist"></ol></div></details>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="grp pagegrp" role="group" aria-label="Pages">
+    <button type="button" id="prev" aria-label="Previous page" title="Previous page (Page Up)" class="ico"><svg class="ic"><use href="#i-prev"/></svg></button>
+    <form class="pager" id="goForm" novalidate><label for="goPage" class="sr">Page</label><input type="number" id="goPage" min="1" inputmode="numeric" aria-keyshortcuts="Control+G" title="Type a page number and press Enter (Ctrl+G)"><span id="pageOf"></span><button type="submit" class="sr">Go</button></form>
+    <button type="button" id="next" aria-label="Next page" title="Next page (Page Down)" class="ico"><svg class="ic"><use href="#i-next"/></svg></button>
+  </div>
+  <div class="grp tight" role="group" aria-label="Zoom">
+    <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out" class="ico"><svg class="ic"><use href="#i-minus"/></svg></button>
+    <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in" class="ico"><svg class="ic"><use href="#i-plus"/></svg></button>
+    <button type="button" id="zoomFit" aria-label="Fit page to window" title="Fit the whole page in the window" class="ico"><svg class="ic"><use href="#i-fit"/></svg></button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <button type="button" id="keysBtn" class="ico" aria-keyshortcuts="?" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg class="ic"><use href="#i-keys"/></svg></button>
+</div>
+
+<main>
+  <section class="stage" id="stage" aria-label="Page view">
+    <div class="drop" id="drop">
+      <svg class="dropic" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 6h22l12 12v40H16z" fill="var(--bg)" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M38 6v12h12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M33 26v20M25 38l8 8 8-8" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2>Drop a file to start</h2>
+      <p class="fmts" aria-label="Accepted files"><span>PDF</span><span>PowerPoint .pptx</span><span>PNG</span><span>JPEG</span><span>TIFF</span><span>more pictures</span></p>
+      <ol class="steps"><li><b>Tag</b> the blocks on each page</li><li><b>Order</b> them for screen readers</li><li><b>Export</b> to Word or tagged PDF</li></ol>
+      <div class="row" style="justify-content:center">
+        <button type="button" class="go" id="dropOpen"><svg class="ic"><use href="#i-open"/></svg>Choose a file</button>
+        <button type="button" id="sampleBtn">Try the sample report</button>
+        <button type="button" id="sampleDeckBtn">Try the sample slides</button>
+      </div>
+      <p class="hint">Pictures open as scanned pages, ready for OCR. Choose several at once to make one document.</p>
+      <p class="status" id="loadStatus" role="status"></p>
+    </div>
+    <div id="pageArea" hidden>
+      <div id="modeBanner"></div>
+      <div id="restoreBar"></div>
+      <div id="pageWarn"></div>
+      <div id="wordView" hidden>
+        <div class="wvbar">
+          <span class="hint vh" id="wvInfo">How the Word file will look, using your export settings. Click any part to select its block; double-click to see it on the page. The page arrows and Page box move through it, and it stays on the same page as the page view.</span>
+          <b class="wvpg" id="wvPage" aria-live="polite" aria-describedby="wvInfo" title="How the Word file will look, using your export settings. Click any part to select its block; double-click to see it on the page. Zoom with the zoom buttons, like the page view."></b>
+          <label class="chk"><input type="checkbox" id="wvOne" checked> One page at a time</label>
+          <label class="chk"><input type="checkbox" id="wvTags" checked> Show style names</label>
+          <label class="chk"><input type="checkbox" id="wvOut"> Show left-out blocks</label>
+          <button type="button" id="wvSettings">Export settings</button>
+        </div>
+        <div class="wvpaper" id="wvDoc" lang="en"></div>
+      </div>
+      <div class="pagewrap" id="pagewrap">
+        <canvas id="canvas"></canvas>
+        <svg id="overlay" role="img" aria-label="Detected blocks on this page. Use the reading order list in the side panel to work with them by keyboard."></svg>
+      </div>
+    </div>
+  </section>
+  <aside id="side" aria-label="Details" hidden>
+    <div class="card" id="detail"></div>
+    <div class="card">
+      <h2>Reading order, page <span id="pgNum">1</span></h2>
+      <p class="hint">Numbered blocks go into Word in this order. Dashed blocks are left out.</p>
+      <ol class="order" id="orderList"></ol>
+    </div>
+    <details class="card keycard">
+      <summary><h2>Colour key</h2></summary>
+      <div class="legend" id="legend"></div>
+    </details>
+  </aside>
+</main>
+
+<div id="ctx" role="menu" aria-label="Block options" hidden></div>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+
+<dialog id="tblDlg" class="full" aria-labelledby="edTitle">
+  <div class="edtop">
+    <h2 id="edTitle">Edit table</h2>
+    <div class="row">
+      <button type="button" id="edUndo" aria-keyshortcuts="Control+Z" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg>Undo</button>
+      <button type="button" id="edRedo" aria-keyshortcuts="Control+Y" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg>Redo</button>
+      <details class="hist" id="edHistBox"><summary>History</summary><div class="histpop"><p class="hint">Click a change to undo back to just before it.</p><ol id="edHist"></ol></div></details>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" id="edCancel">Cancel</button>
+      <button type="button" class="go" id="edSave" aria-keyshortcuts="Control+S" title="Save table (Ctrl+S)">Save table</button>
+    </div>
+  </div>
+  <div class="edconfirm" id="edConfirm" hidden role="alertdialog" aria-labelledby="edConfirmT">
+    <b id="edConfirmT">Close without saving? Your changes to this table will be lost.</b>
+    <button type="button" id="edDiscard">Discard changes</button><button type="button" class="go" id="edKeep">Keep editing</button>
+  </div>
+  <div class="edbody">
+    <section class="edpane" aria-labelledby="lyH">
+      <h3 id="lyH" class="sub">The table on the page</h3>
+      <div class="tools" role="group" aria-label="Picture tools">
+        <span class="tl-l">Lines</span>
+        <button type="button" data-ly="move" aria-pressed="true" aria-keyshortcuts="1">Move or remove <kbd>1</kbd></button>
+        <button type="button" data-ly="row" aria-pressed="false" aria-keyshortcuts="2">Add row line <kbd>2</kbd></button>
+        <button type="button" data-ly="col" aria-pressed="false" aria-keyshortcuts="3">Add column line <kbd>3</kbd></button>
+        <button type="button" data-ly="title" aria-pressed="false" aria-keyshortcuts="4">Title area <kbd>4</kbd></button>
+        <span class="tl-l">Click cells to make</span>
+        <button type="button" data-ly="ch" aria-pressed="false" aria-keyshortcuts="5" class="t-ch">Column header <kbd>5</kbd></button>
+        <button type="button" data-ly="rh" aria-pressed="false" aria-keyshortcuts="6" class="t-rh">Row header <kbd>6</kbd></button>
+        <button type="button" data-ly="dc" aria-pressed="false" aria-keyshortcuts="7">Data cell <kbd>7</kbd></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" id="lyGrid" aria-pressed="false" aria-keyshortcuts="G" title="Show a grid to line up new lines (G)"><svg class="ic"><use href="#i-grid"/></svg>Grid <kbd>G</kbd></button>
+        <span id="lyGridOpts" class="gridopts" hidden><label for="lyGridSize" class="sr">Grid size</label><select id="lyGridSize"><option value="s">Fine</option><option value="m">Medium</option><option value="l">Coarse</option></select>
+          <label class="chk"><input type="checkbox" id="lySnap" checked> Snap to grid</label></span>
+      </div>
+      <p class="hint lyhint" id="lyHint"></p>
+      <div class="lywrap"><div class="lybox" id="lyBox"><canvas id="lyCanvas"></canvas><svg id="lySvg" aria-hidden="true"></svg></div></div>
+      <div class="row between">
+        <p class="status" id="lyStatus" aria-live="polite"></p>
+        <div class="row"><button type="button" id="lyAuto" class="sm">Detect lines again</button><button type="button" id="lyClear" class="sm">Remove all lines</button><button type="button" id="lyNoTitle" class="sm">No title</button></div>
+      </div>
+    </section>
+    <section class="edpane" aria-label="Title, description and cells">
+      <h3 class="sub">Title and description</h3>
+      <div class="row" style="align-items:flex-end">
+        <div style="flex:1 1 220px"><label for="edTitleTxt">Table title (own line above the table)</label><input type="text" id="edTitleTxt"></div>
+        <div><label for="edTitleStyle">Style</label><select id="edTitleStyle"><option value="caption">Caption</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="h4">Heading 4</option><option value="p">Normal paragraph</option></select></div>
+      </div>
+      <div><label for="edDesc">Table description (Word Alt Text)</label>
+        <textarea id="edDesc" rows="2" placeholder="Say what the table shows and how it is organised."></textarea></div>
+      <h3 class="sub">Cells</h3>
+      <div class="ctools">
+        <div role="group" aria-label="Selected cells"><button type="button" id="edHead" class="t-ch">Column header</button><button type="button" id="edHeadR" class="t-rh">Row header</button><button type="button" id="edData">Data</button></div>
+        <div role="group" aria-label="Whole row or column"><button type="button" id="edRowH">Row → column headers</button><button type="button" id="edColH">Column → row headers</button></div>
+        <div role="group" aria-label="Rows"><button type="button" id="edRowA">+ Row above</button><button type="button" id="edRowB">+ Row below</button><button type="button" id="edMergeR">Join rows</button><button type="button" id="edRowDel">− Row</button></div>
+        <div role="group" aria-label="Columns"><button type="button" id="edColL">+ Col left</button><button type="button" id="edColR">+ Col right</button><button type="button" id="edColDel">− Col</button></div>
+        <div><button type="button" id="edRebuild">Refill from page</button></div>
+      </div>
+      <p class="status" id="edSel" aria-live="polite"></p>
+      <div class="edwrap" id="edGrid"></div>
+      <p class="hint" id="edNote"></p>
+      <p class="hint">Shortcuts: Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save, 1 to 7 picture tools, G grid, Esc cancels a line you are placing, arrow keys move between cells, Shift+click or Shift+arrows select more cells.</p>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="listDlg" class="full" aria-labelledby="liTitle">
+  <div class="edtop">
+    <h2 id="liTitle">Edit list</h2>
+    <div class="row">
+      <button type="button" id="liUndo" aria-keyshortcuts="Control+Z" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg>Undo</button>
+      <button type="button" id="liRedo" aria-keyshortcuts="Control+Y" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg>Redo</button>
+      <details class="hist" id="liHistBox"><summary>History</summary><div class="histpop"><p class="hint">Click a change to undo back to just before it.</p><ol id="liHist"></ol></div></details>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" id="liCancel">Cancel</button>
+      <button type="button" class="go" id="liSave" aria-keyshortcuts="Control+S" title="Save list (Ctrl+S)">Save list</button>
+    </div>
+  </div>
+  <div class="edconfirm" id="liConfirm" hidden role="alertdialog" aria-labelledby="liConfirmT">
+    <b id="liConfirmT">Close without saving? Your changes to this list will be lost.</b>
+    <button type="button" id="liDiscard">Discard changes</button><button type="button" class="go" id="liKeep">Keep editing</button>
+  </div>
+  <div class="edbody libody">
+    <section class="edpane" aria-labelledby="liPicH">
+      <h3 id="liPicH" class="sub">The list on the page</h3>
+      <div class="lstwrap"><canvas id="liCanvas" role="img" aria-label="Picture of the list as it looks in the PDF"></canvas></div>
+      <div class="row between"><p class="status" id="liDetect" aria-live="polite"></p><button type="button" id="liRedetect" class="sm">Detect again from page</button></div>
+      <h3 class="sub" id="liPrevH">How it will read in Word</h3>
+      <div class="lprev" id="liPrev" aria-labelledby="liPrevH"></div>
+    </section>
+    <section class="edpane" aria-label="List structure">
+      <label class="chk"><input type="checkbox" id="liCont"> Continued from the previous list (for a list that carries on from the page before)</label>
+      <p class="hint" id="liContNote" style="margin-top:-4px"></p>
+      <h3 class="sub">Numbering for each level</h3>
+      <div class="lvls" id="liLevels"></div>
+      <div class="row" style="align-items:flex-end"><div style="display:flex;gap:10px;align-items:center"><label for="liStart">First item number (level 1)</label><input type="number" id="liStart" min="1" value="1" style="width:7em"></div></div>
+      <div id="liProb" class="lprob ok" role="status"></div>
+      <h3 class="sub">Items</h3>
+      <p class="hint">Each row is one list item. Indent makes an item a sub-item of the one above it.</p>
+      <ol id="liItems" aria-label="List items"></ol>
+      <div class="row"><button type="button" id="liAddEnd">+ Add item at end</button></div>
+      <details id="liTextBox"><summary>Type or paste the whole list as text</summary>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+          <label for="liText">One item per line. Start a line with 2 spaces or a tab for each level down. Markers like 1. a) i. or • are read and removed. Start a line with ¶ for a further paragraph of the item above (no number).</label>
+          <textarea id="liText" rows="8" spellcheck="true"></textarea>
+          <div class="row"><button type="button" id="liUseText">Use this text</button></div>
+        </div></details>
+      <p class="hint">Shortcuts: Alt+→ or Ctrl+] indent, Alt+← or Ctrl+[ outdent, Alt+↑ and Alt+↓ move an item, Alt+P makes a row a paragraph of the item above (no number), ↑ and ↓ go between items, Enter adds an item below, Backspace on an empty item removes it, Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save.</p>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="xrefDlg" aria-labelledby="xrT">
+  <div class="in">
+    <h2 id="xrT">Cross-references</h2>
+    <p class="hint" style="margin:0">Turns words like "(chapter 3)", "see Table 2" or "page 12" into links to that place in the Word file. Each one found is matched to a heading, table title, caption or page. Check where each one goes, change any that are wrong, then press Link.</p>
+    <div class="row between"><b id="xrCount" role="status"></b></div>
+    <ul class="capsList" id="xrList" aria-labelledby="xrCount"></ul>
+    <details id="xrMine"><summary>Link other words</summary>
+      <div class="row" style="align-items:flex-end;gap:10px;margin-top:8px">
+        <div style="flex:1 1 200px"><label for="xrText">Words to link</label><input type="text" id="xrText" placeholder="for example: the Introduction"></div>
+        <div style="flex:2 1 300px"><label for="xrTarget">Goes to</label><select id="xrTarget" style="width:100%"></select></div>
+        <button type="button" id="xrAdd">Find them</button>
+      </div>
+    </details>
+    <details id="xrHaveBox"><summary id="xrHaveSum">Links you have made</summary><ul class="capsList" id="xrHave" style="margin-top:8px"></ul></details>
+    <div class="row"><button type="button" class="go" id="xrApply">Link selected</button><button type="button" id="xrClose">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="refsDlg" aria-labelledby="refsT">
+  <div class="in">
+    <h2 id="refsT">Link notes</h2>
+    <div id="refsProb" class="lprob ok" role="status"></div>
+    <div class="card" id="refsLists" style="display:flex;flex-direction:column;gap:4px"></div>
+    <details id="refsAllBox"><summary id="refsAllSum">See every link</summary>
+      <p class="hint" style="margin:6px 0">Each row shows the words before the reference, and the note it opens. Go takes you to the note on its page.</p>
+      <ul class="capsList" id="refsAll"></ul>
+    </details>
+    <details id="refsFind"><summary id="refsFindSum">Find references that are not linked yet</summary>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px">
+        <div class="row" style="align-items:flex-end;gap:14px">
+          <div><label for="rfScope">Look on</label><select id="rfScope"><option value="all">All pages</option><option value="page">This page only</option></select></div>
+          <div style="flex:1 1 300px"><label for="rfTarget">Link them to</label><select id="rfTarget"></select></div>
+        </div>
+        <fieldset class="card" style="display:flex;flex-direction:column;gap:4px"><legend>Look for references written as</legend>
+          <label class="chk"><input type="checkbox" id="rfSup" checked> Raised (superscript) numbers, read again from the PDF page. Also fixes blocks made earlier that lost them.</label>
+          <label class="chk"><input type="checkbox" id="rfBr" checked> Numbers in square brackets, like [3] or [3, 4]</label>
+          <label class="chk"><input type="checkbox" id="rfPa"> Numbers in round brackets, like (3)</label>
+          <label class="chk"><input type="checkbox" id="rfPl"> Plain numbers stuck to the end of a word or sentence, like "recovery.3"</label>
+          <p class="hint" style="margin:0">Only numbers that match a note are offered. Plain numbers must also run roughly in order, so years and amounts are skipped.</p>
+        </fieldset>
+        <div class="row between"><b id="refsCount" role="status"></b><div class="row"><button type="button" class="sm" id="refsAll2">Select all</button><button type="button" class="sm" id="refsNone">Select none</button></div></div>
+        <ul class="capsList" id="refsList" aria-labelledby="refsCount"></ul>
+        <div class="row"><button type="button" class="go" id="refsApply">Link selected</button></div>
+      </div>
+    </details>
+    <p class="hint" style="margin:0">On the page, linked references have a green ring and unlinked ones a red dashed ring. Click a green ring to jump to its note.</p>
+    <div class="row"><button type="button" id="refsClose">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="capsDlg" aria-labelledby="capsT">
+  <div class="in">
+    <h2 id="capsT">Fix ALL CAPS text</h2>
+    <p class="hint" style="margin:0">Finds text written in capitals and changes it to normal capitals. Words in the "keep in capitals" box stay as they are. Nothing changes until you press Apply, and Undo brings it back.</p>
+    <div class="row" style="align-items:flex-end;gap:14px">
+      <div><label for="capsScope">Look on</label><select id="capsScope"><option value="page">This page</option><option value="all">All pages</option></select></div>
+      <div><label for="capsStyle">Change to</label><select id="capsStyle"><option value="title">Title Case (Each Main Word Capitalized)</option><option value="sentence">Sentence case (only the first word)</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="capsSmall" checked> Keep small words lowercase in titles (a, an, the, and, of, in, to, for…)</label>
+    <div><label for="capsKeep">Keep in capitals (acronyms), separated by commas</label>
+      <textarea id="capsKeep" rows="2"></textarea>
+      <p class="hint" style="margin:2px 0 0">Filled in from the acronyms found in your PDF, such as words already written in capitals inside ordinary sentences. Add or remove any, and the preview updates.</p></div>
+    <div class="row between"><b id="capsCount" role="status"></b><div class="row"><button type="button" class="sm" id="capsAll">Select all</button><button type="button" class="sm" id="capsNone">Select none</button></div></div>
+    <ul class="capsList" id="capsList" aria-labelledby="capsCount"></ul>
+    <div class="row"><button type="button" class="go" id="capsApply">Apply to selected</button><button type="button" id="capsCancel">Cancel</button></div>
+  </div>
+</dialog>
+
+<dialog id="ocrRunDlg" aria-labelledby="ocrRunT">
+  <form class="in" id="ocrRunForm" method="dialog" novalidate>
+    <h2 id="ocrRunT">Read text (OCR)</h2>
+    <p class="hint" style="margin:0">Reads the words in scanned pages so they become real text that you can tag, order and export, just like any other page. It runs on this computer and nothing is uploaded. It takes a few seconds a page.</p>
+    <fieldset class="rangeBox"><legend>Pages to read</legend>
+      <label class="chk"><input type="radio" name="ocrScope" value="cur" checked> <span id="ocrCurTxt">This page</span></label>
+      <label class="chk"><input type="radio" name="ocrScope" value="scanned"> <span id="ocrScanTxt">Scanned pages</span></label>
+      <label class="chk"><input type="radio" name="ocrScope" value="all"> Every page</label>
+      <label class="chk"><input type="radio" name="ocrScope" value="custom"> These pages: <input type="text" id="ocrCustom" placeholder="1-5, 8" aria-label="Pages to read, like 1-5, 8" style="width:10em"></label>
+    </fieldset>
+    <div class="row" style="align-items:flex-end;gap:14px;flex-wrap:wrap">
+      <div><label for="ocrLang">Language of the text</label><select id="ocrLang"></select></div>
+      <label class="chk" id="ocrEngRow"><input type="checkbox" id="ocrEng"> Also read English words (for text that mixes both)</label>
+    </div>
+    <p class="hint" style="margin:0" id="ocrLangHint">Pick the language the page is written in, so OCR knows its letters and words. It starts as the document language.</p>
+    <label class="chk"><input type="checkbox" id="ocrRedo"> Read again pages that were already read (fixes made with Verify text on those pages are lost)</label>
+    <p class="hint" style="margin:0">Text that is already real text in the PDF stays as it is: OCR only adds words where there are none. Blocks you drew stay too. Tag the page afterwards (Auto tag page, or draw boxes).</p>
+    <div id="ocrProgBox" hidden><progress id="ocrProg" max="1" value="0" style="width:100%"></progress></div>
+    <p id="ocrStat" role="status" style="margin:0"></p>
+    <div class="row"><button type="submit" class="go" id="ocrStart">Start reading</button><button type="button" id="ocrVerifyNow" hidden>Verify text now</button><button type="button" id="ocrRunClose">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="ocrDlg" class="full" aria-labelledby="ocrT">
+  <div class="ocrHead">
+    <h2 id="ocrT">Verify text</h2>
+    <p class="hint">OCR can misread letters, for example l and 1, O and 0, rn and m. These words might be wrong. Compare each one with the picture, then fix it or keep it. Enter keeps the word, or saves your fix, and goes to the next one.</p>
+    <div class="row ocrOpts">
+      <label>Look on <select id="ocrVScope"><option value="page">This page</option><option value="all">All pages</option></select></label>
+      <label>Flag words OCR is less than <input type="number" id="ocrMin" min="0" max="100" step="5" value="80" style="width:4.5em"> % sure of</label>
+      <label class="chk"><input type="checkbox" id="ocrUseDict" checked> Not in the dictionary</label>
+      <label class="chk"><input type="checkbox" id="ocrUseMixed" checked> Letters and numbers mixed</label>
+      <label class="chk"><input type="checkbox" id="ocrUseOdd" checked> Unusual characters</label>
+      <label class="chk"><input type="checkbox" id="ocrMarks" checked> Mark them on the page</label>
+    </div>
+  </div>
+  <div class="ocrBody">
+    <div class="ocrSide"><b id="ocrCount" role="status"></b><ol id="ocrList" aria-labelledby="ocrCount"></ol></div>
+    <div class="ocrMain" id="ocrMain">
+      <p id="ocrPos" class="hint" style="margin:0"></p>
+      <div class="ocrPics"><div><span class="hint">On the page</span><canvas id="ocrCtx" aria-hidden="true"></canvas></div><div><span class="hint">Close up</span><canvas id="ocrZoom" aria-hidden="true"></canvas></div></div>
+      <p id="ocrWhy" class="ocrWhy"></p>
+      <div><label for="ocrFix">Text</label><input type="text" id="ocrFix" autocomplete="off" spellcheck="true" lang="en"></div>
+      <div id="ocrSugg" class="row" aria-label="Suggestions"></div>
+      <label class="chk"><input type="checkbox" id="ocrSame"> <span id="ocrSameTxt">Also change the same reading everywhere</span></label>
+      <div class="row"><button type="button" id="ocrPrev">Back</button><button type="button" class="go" id="ocrOk">Keep as read</button><button type="button" id="ocrSkip">Skip for now</button><button type="button" id="ocrDel" title="For a smudge or speck that OCR read as a word">Remove word</button><button type="button" id="ocrOrig" hidden>Restore the OCR reading</button><span style="flex:1"></span><button type="button" id="ocrJump">Show on the page</button><button type="button" id="ocrClose">Close</button></div>
+    </div>
+    <div class="ocrMain" id="ocrDone" hidden><h3>Nothing left to check here</h3><p id="ocrDoneTxt"></p><div class="row"><button type="button" id="ocrDoneClose" class="go">Close</button></div></div>
+  </div>
+</dialog>
+
+<dialog id="mathDlg" aria-labelledby="mathT">
+  <div class="in">
+    <h2 id="mathT">Formula</h2>
+    <div id="mathPdfBox"><span class="hint">In the PDF</span><canvas id="mathPdf" aria-hidden="true"></canvas><p class="hint" id="mathFrom" style="margin:4px 0 0"></p></div>
+    <div><span id="mathFieldLbl" class="lbl">Formula: type it, or use the math keyboard</span><div id="mathFieldBox"></div>
+      <p class="hint" style="margin:4px 0 0">Type / for a fraction, ^ for a power, _ for a subscript, sqrt for a square root, and Greek names like alpha or pi. Arrow keys move around the formula.</p></div>
+    <div class="row"><button type="button" id="mathKbd" class="sm">∑ Show or hide the math keyboard</button></div>
+    <details><summary>LaTeX (for people who know it)</summary><textarea id="mathTex" rows="3" spellcheck="false" aria-label="LaTeX of the formula"></textarea></details>
+    <div class="card" style="padding:10px 12px"><b>Screen readers will say:</b> <span id="mathSay" role="status"></span></div>
+    <label class="chk" id="mathOwnRow"><input type="checkbox" id="mathOwn"> Use my own words for screen readers instead</label>
+    <textarea id="mathAlt" rows="2" hidden aria-label="Your words for screen readers"></textarea>
+    <div class="row"><button type="button" class="go" id="mathOk">Save formula</button><button type="button" id="mathCancel">Cancel</button></div>
+  </div>
+</dialog>
+
+<dialog id="keysDlg" aria-labelledby="keysT">
+  <div class="in">
+    <h2 id="keysT">Keyboard shortcuts</h2>
+    <table><tbody>
+      <tr><td>Ctrl+Z</td><td>Undo (Cmd+Z on a Mac)</td></tr>
+      <tr><td>Ctrl+Y or Ctrl+Shift+Z</td><td>Redo</td></tr>
+      <tr><td>V</td><td>Select tool</td></tr>
+      <tr><td>B</td><td>Draw box</td></tr>
+      <tr><td>S</td><td>Scissors (cut shape)</td></tr>
+      <tr><td>O</td><td>Click to order</td></tr>
+      <tr><td>A</td><td>Auto tag this page</td></tr>
+      <tr><td>Double-click a Math block</td><td>Open the formula editor</td></tr>
+      <tr><td>Enter (in Verify text)</td><td>Keep the word, or save your fix, and go to the next word</td></tr>
+      <tr><td>Alt+Left / Alt+Right (in Verify text)</td><td>Previous or next word</td></tr>
+      <tr><td>W</td><td>Swap between the page and the Word view</td></tr>
+      <tr><td>Delete</td><td>Delete the selected block</td></tr>
+      <tr><td>Enter / Backspace</td><td>While cutting: finish the shape / remove the last point</td></tr>
+      <tr><td>Esc</td><td>Back to the Select tool</td></tr>
+      <tr><td>Page Up / Page Down</td><td>Previous or next page</td></tr>
+      <tr><td>Ctrl+G</td><td>Go to a page number</td></tr>
+      <tr><td>Double-click a table or list</td><td>Open the table editor or list editor</td></tr>
+      <tr><td>Ctrl+E</td><td>Export (Word or tagged PDF)</td></tr>
+      <tr><td>Menu key or Shift+F10</td><td>Block options, from the reading order list</td></tr>
+      <tr><td>?</td><td>Show this list</td></tr>
+      <tr><td colspan="2" style="font-weight:400">In the table editor: Ctrl+Z, Ctrl+Y, Ctrl+S to save, and 1 to 7 for the picture tools.</td></tr>
+    </tbody></table>
+    <div class="row"><button type="button" class="go" id="keysClose">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="exportDlg" aria-labelledby="exTitle">
+  <form class="in" id="exportForm" method="dialog">
+    <h2 id="exTitle">Export</h2>
+    <div class="card" id="exTypeBox" style="display:flex;flex-direction:column;gap:6px">
+      <label for="exType">Export as</label>
+      <select id="exType">
+        <option value="word">Word document (.docx)</option>
+        <option value="pdf">Tagged PDF, accessible (.pdf)</option>
+      </select>
+      <span class="hint" id="exTypeHint"></span>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:6px">
+      <label for="docTitle">Document title (saved in the Word file properties)</label>
+      <input type="text" id="docTitle">
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:6px">
+      <label for="docLang">Document language</label>
+      <select id="docLang"></select>
+      <span class="hint" id="docLangHint">Screen readers use this to pick the right voice and pronunciation. A block in another language can have its own language in the side panel.</span>
+    </div>
+    <fieldset id="rangeBox">
+      <legend id="rangeLegend">Pages to export</legend>
+      <label class="chk"><input type="radio" name="exRange" value="all" checked> <span id="rgAllTxt">The whole document</span></label>
+      <label class="chk"><input type="radio" name="exRange" value="cur"> <span id="rgCurTxt">Only the page you are on</span></label>
+      <label class="chk"><input type="radio" name="exRange" value="custom"> Custom pages</label>
+      <div id="rgCustomRow" style="display:flex;flex-direction:column;gap:4px;margin-inline-start:26px">
+        <input type="text" id="rgCustom" spellcheck="false" placeholder="for example 1-5, 8, 11-13" aria-describedby="rgHint">
+        <span class="hint" id="rgHint">PDF page numbers (the page box in the toolbar), not print numbers. Separate with commas; use a dash for a range.</span>
+      </div>
+    </fieldset>
+    <div class="card pdfOnly" style="display:flex;flex-direction:column;gap:6px">
+      <p style="margin:0">The PDF keeps its exact look. Tags come from your blocks: their reading order, headings, paragraphs, lists, tables (with header cells and scope), and images with alt text. Anything outside a block, and blocks set to leave out or decorative, become background (artifacts) that screen readers skip. Any tags already in the PDF are replaced.</p>
+      <label class="chk"><input type="checkbox" id="pdfMarks" checked> Add bookmarks from the headings</label>
+      <label class="chk"><input type="checkbox" id="pdfFonts" checked> Embed fonts the PDF uses but does not carry (PDF/UA needs every font inside the file)</label>
+      <div class="row" style="align-items:center"><button type="button" id="pdfFontPick" class="sm">Add font files…</button><span class="hint" id="pdfFontHint"></span></div>
+      <input type="file" id="pdfFontFiles" accept=".ttf,.otf,font/ttf,font/otf" multiple hidden>
+    </div>
+    <div class="wordOnly"><label for="noteMode">Notes and their references</label>
+      <select id="noteMode"><option value="links">Keep the notes where they are, with links both ways</option><option value="footnotes">Make them real Word footnotes (at the bottom of each page)</option><option value="plain">Plain raised numbers, no links</option></select></div>
+    <label class="chk wordOnly"><input type="checkbox" id="pageBreaks"> <span id="pageBreaksTxt">Start each PDF page on a new Word page</span></label>
+    <label class="chk wordOnly"><input type="checkbox" id="autoLinks" checked> Turn web addresses (https://… and www.…) into working links</label>
+    <label class="chk wordOnly" id="spkRow" hidden><input type="checkbox" id="spkNotes"> Add each slide's speaker notes after the slide, under a "Speaker notes" label</label>
+    <fieldset class="wordOnly">
+      <legend>Page number lines</legend>
+      <label class="chk"><input type="checkbox" id="pnOn"> Put the print page number, like [1], on its own line at the top of each page</label>
+      <div id="pnBox">
+        <div class="pnrow"><label for="pnFirst">Start numbering at PDF page</label><input type="number" id="pnFirst" min="1" value="1">
+          <span class="hint">Pages before it, like a cover, get no number.</span></div>
+        <div id="pnRanges" style="display:flex;flex-direction:column;gap:6px"></div>
+        <label class="chk"><input type="checkbox" id="pnBreak"> Break the numbering into more ranges (for gaps or jumps in the print page numbers)</label>
+        <div class="row" id="pnAddRow" style="margin-top:2px"><button type="button" id="pnAdd">Add another range</button></div>
+        <p class="hint" id="pnPrev" aria-live="polite"></p>
+      </div>
+    </fieldset>
+    <div class="card" id="saveBox" hidden style="display:flex;flex-direction:column;gap:6px">
+      <label for="saveDir" id="saveDirLbl">Save the Word file in this folder</label>
+      <input type="text" id="saveDir" spellcheck="false" placeholder="~/Downloads">
+      <span class="hint">For example ~/Downloads or C:\Users\you\Documents\Remediated. The folder is made if it is not there, an existing file is never replaced (a number is added to the name), and the tool remembers the folder for next time.</span>
+    </div>
+    <div id="checks"></div>
+    <p class="status" id="exStatus" role="status"></p>
+    <div id="exDone" class="done" hidden tabindex="-1"></div>
+    <div id="tagReport" class="card pdfOnly" hidden></div>
+    <div class="row">
+      <button type="submit" class="go" id="doExport">Create Word file</button>
+      <button type="button" id="exCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/docx.umd.js"></script>
+<script src="pptx.js"></script>
+<script src="tagpdf.js"></script>
+<script src="ocr.js"></script>
+<script src="imgpdf.js"></script>
+<script src="app.js"></script>
+
+<script>
+/* toolbar menus: open under their button, close after a choice, arrow keys move through items */
+(() => {
+  for (const m of document.querySelectorAll('.menu[popover]')) {
+    const opener = () => document.querySelector(`[popovertarget="${m.id}"]`);
+    m.addEventListener('toggle', e => {
+      const b = opener(); if (b) b.setAttribute('aria-expanded', e.newState === 'open');
+      if (e.newState !== 'open' || !b) return;
+      const r = b.closest('.split') ? b.closest('.split').getBoundingClientRect() : b.getBoundingClientRect(), w = m.offsetWidth;
+      m.style.top = (r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+      const first = m.querySelector('button:not(:disabled)'); if (first) setTimeout(() => first.focus(), 0);
+    });
+    m.addEventListener('click', e => { if (e.target.closest('button')) m.hidePopover(); });
+    m.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      const items = [...m.querySelectorAll('button:not(:disabled)')], i = items.indexOf(document.activeElement); e.preventDefault();
+      const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[n].focus();
+    });
+  }
+  addEventListener('resize', () => document.querySelectorAll('.menu:popover-open').forEach(m => m.hidePopover()));
+})();
+</script>
+</body>
+</html>
