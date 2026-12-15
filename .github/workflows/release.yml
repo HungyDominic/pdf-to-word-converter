@@ -1,0 +1,61 @@
+# Builds the Windows installer and posts it as a GitHub release, with notes from build/release-notes.md.
+# Runs when the version in package.json changes on main (or by hand from the Actions tab).
+# Installed copies of the app see the new release and update themselves.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read version and check for an existing release
+        id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "Release v$V already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.v.outputs.skip == 'false'
+        run: npm ci
+
+      - name: Build the installer and publish the release
+        if: steps.v.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx electron-builder --win --x64 --publish always
+
+      - name: Set the release title, notes and mark it latest
+        if: steps.v.outputs.skip == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release edit "v$V" --title "Version $V" --notes-file build/release-notes.md --draft=false --latest
+          gh release view "v$V" --json assets --jq '.assets[].name'

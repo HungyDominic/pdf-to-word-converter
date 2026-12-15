@@ -1,0 +1,77 @@
+{
+  "name": "pdf-to-word-converter",
+  "productName": "PDF to Word Converter",
+  "version": "1.0.3",
+  "description": "Turn PDFs, PowerPoint files and scanned pictures into accessible Word documents and tagged PDFs.",
+  "main": "main.js",
+  "author": "Dom",
+  "license": "UNLICENSED",
+  "private": true,
+  "devDependencies": {
+    "electron": "^38.8.6",
+    "electron-builder": "^26.18.0",
+    "resedit": "^2.0.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "build": {
+    "appId": "com.hungydominic.pdftoword",
+    "productName": "PDF to Word Converter",
+    "files": [
+      "main.js",
+      "preload.js",
+      "web/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "artifactName": "PDF-to-Word-Converter-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PDF to Word Converter",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "HungyDominic",
+        "repo": "pdf-to-word-converter",
+        "releaseType": "release"
+      }
+    ],
+    "afterPack": "./afterpack.js",
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "releaseInfo": {
+      "releaseNotesFile": "build/release-notes.md"
+    }
+  }
+}
