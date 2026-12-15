@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.6
+- Updates install silently and the app reopens by itself.
+
 ## 1.0.5
 - Appearance setting: Light, Dark or Match my computer.
 
