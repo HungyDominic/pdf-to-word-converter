@@ -11,7 +11,7 @@ exports.default = async ctx => {
   const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
   const v = ctx.packager.appInfo.version.split('.').map(Number);
   vi.setFileVersion(v[0], v[1], v[2], 0, 1033); vi.setProductVersion(v[0], v[1], v[2], 0, 1033);
-  vi.setStringValues({lang: 1033, codepage: 1200}, {FileDescription: 'PDF to Word Converter', ProductName: 'PDF to Word Converter', CompanyName: 'Dom', OriginalFilename: 'PDF to Word Converter.exe', InternalName: 'PDF to Word Converter', LegalCopyright: '© 2026 Dom'});
+  vi.setStringValues({lang: 1033, codepage: 1200}, {FileDescription: 'DocuA11y', ProductName: 'DocuA11y', CompanyName: 'Dom', OriginalFilename: 'DocuA11y.exe', InternalName: 'DocuA11y', LegalCopyright: '© 2026 Dom'});
   vi.outputToResourceEntries(res.entries);
   const out = ResEdit.NtExecutable.from(fs.readFileSync(exe), {ignoreCert: true}); res.outputResource(out);
   fs.writeFileSync(exe, Buffer.from(out.generate()));

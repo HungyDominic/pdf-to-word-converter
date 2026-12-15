@@ -1,4 +1,4 @@
-## What's new in 1.0.6
+## What's new in 1.0.7
 
-- **Quieter updates.** When you press Restart to update, the update now installs in the background and the app reopens by itself. No installer window appears.
-- If you choose Later, the update installs quietly the next time you close the app.
+- **New name: DocuA11y.** The app, window, desktop and Start menu shortcuts, and installer now use the new name. ("A11y" is short for accessibility.)
+- Your saved work, shortcuts and settings carry over unchanged.

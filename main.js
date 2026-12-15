@@ -1,6 +1,8 @@
-// PDF to Word Converter: the desktop app around the same page that runs in the browser.
+// DocuA11y: the desktop app around the same page that runs in the browser.
 // The page's files are served from app://local/ so workers, wasm and modules behave as on the web; nothing is loaded from the internet.
 const {app, BrowserWindow, protocol, net, shell, Menu, ipcMain, dialog, nativeTheme} = require('electron');
+// The app was called "PDF to Word Converter" before 1.0.7. Keep using that data folder so saved work, shortcuts and settings carry over.
+app.setPath('userData', require('path').join(app.getPath('appData'), 'PDF to Word Converter'));
 ipcMain.on('theme', (e, t) => { nativeTheme.themeSource = ['light', 'dark', 'system'].includes(t) ? t : 'system'; });
 const path = require('path'), url = require('url');
 const WEB = path.join(__dirname, 'web');
@@ -10,7 +12,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
 function createWindow(){
-  win = new BrowserWindow({width: 1400, height: 920, minWidth: 900, minHeight: 600, title: 'PDF to Word Converter', backgroundColor: '#f4f6fb', show: false,
+  win = new BrowserWindow({width: 1400, height: 920, minWidth: 900, minHeight: 600, title: 'DocuA11y', backgroundColor: '#f4f6fb', show: false,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: false, nodeIntegration: false, sandbox: false, spellcheck: true}});
   win.once('ready-to-show', () => win.show());
@@ -28,7 +30,7 @@ const template = [
   {label: 'File', submenu: [{role: 'quit', label: 'Exit'}]},
   {label: 'Edit', submenu: [{role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
   {label: 'View', submenu: [{role: 'reload'}, {role: 'resetZoom'}, {role: 'zoomIn'}, {role: 'zoomOut'}, {type: 'separator'}, {role: 'togglefullscreen'}, {role: 'toggleDevTools'}]},
-  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'PDF to Word Converter', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
+  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
 ];
 
 // release notes come from GitHub as HTML or Markdown; show them as plain text in the update box
