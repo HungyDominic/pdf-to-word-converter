@@ -46,9 +46,10 @@ function checkUpdates(byHand){
   try { updater = updater || require('electron-updater').autoUpdater; } catch { return; }
   if (!app.isPackaged) { if (byHand) dialog.showMessageBox(win, {message: 'Updates are only checked in the installed app.'}); return; }
   updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true; // "Later" installs quietly the next time the app is closed
   if (!updater._wired) { updater._wired = true;
     updater.on('update-downloaded', info => dialog.showMessageBox(win, {type: 'info', buttons: ['Restart to update', 'Later'], defaultId: 0, cancelId: 1, title: 'Update ready',
-      message: `Version ${info.version} is ready.`, detail: notesText(info.releaseNotes) + 'Restart the app to finish updating. Save your work first: your blocks are kept, as always.'}).then(r => { if (r.response === 0) updater.quitAndInstall(); }));
+      message: `Version ${info.version} is ready.`, detail: notesText(info.releaseNotes) + 'Restart the app to finish updating. Save your work first: your blocks are kept, as always.'}).then(r => { if (r.response === 0) updater.quitAndInstall(true, true); }));
     updater.on('error', err => { if (updater._byHand) dialog.showMessageBox(win, {type: 'warning', message: 'Could not check for updates.', detail: String(err && err.message || err).slice(0, 300)}); });
     updater.on('update-not-available', () => { if (updater._byHand) dialog.showMessageBox(win, {message: 'You have the latest version (' + app.getVersion() + ').'}); });
   }

@@ -1,5 +1,4 @@
-## What's new in 1.0.5
+## What's new in 1.0.6
 
-- **Choose light or dark mode.** Open Help, then Settings. Under Appearance, pick Light, Dark, or Match my computer. The change is instant and remembered.
-- **Match my computer** follows your Windows setting and switches when Windows does. The window frame and menus match too.
-- The user manual has a new section on light and dark mode.
+- **Quieter updates.** When you press Restart to update, the update now installs in the background and the app reopens by itself. No installer window appears.
+- If you choose Later, the update installs quietly the next time you close the app.
