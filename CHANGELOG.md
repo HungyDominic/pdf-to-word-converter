@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.8
+- New DocuA11y icon.
+
 ## 1.0.7
 - Renamed to DocuA11y. Saved work and settings carry over.
 
