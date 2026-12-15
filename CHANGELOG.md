@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.4
+- Settings with a shortcut editor: change any key, combine keys with +, see conflicts, reset to defaults.
+- New shortcuts for zoom, open file, manual and Settings.
+- Built-in user manual (F1) with search.
+- Help button and menu.
+
 ## 1.0.3
 - Word view shows the whole page without scrolling, like the page view.
 - Zoom out, zoom in and fit work in Word view.
