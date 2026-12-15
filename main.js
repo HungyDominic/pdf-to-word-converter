@@ -21,11 +21,13 @@ function createWindow(){
   win.loadURL('app://local/index.html');
 }
 
+// Help menu items open the page's own manual, shortcut list and Settings
+const pageCall = fn => win && win.webContents.executeJavaScript(`window.${fn} && window.${fn}()`).catch(() => {});
 const template = [
   {label: 'File', submenu: [{role: 'quit', label: 'Exit'}]},
   {label: 'Edit', submenu: [{role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
   {label: 'View', submenu: [{role: 'reload'}, {role: 'resetZoom'}, {role: 'zoomIn'}, {role: 'zoomOut'}, {type: 'separator'}, {role: 'togglefullscreen'}, {role: 'toggleDevTools'}]},
-  {label: 'Help', submenu: [{label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'PDF to Word Converter', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
+  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'PDF to Word Converter', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
 ];
 
 // release notes come from GitHub as HTML or Markdown; show them as plain text in the update box

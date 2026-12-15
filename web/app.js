@@ -2482,20 +2482,89 @@ function wireWebLinks(r){
   });
 }
 /* ---------- keyboard ---------- */
+/* Shortcuts people can change in Settings. Each action has one key (or none). Keys that type text (no Ctrl or Alt)
+   do nothing while you type in a box. Fixed keys stay as they are: Esc, Enter and Backspace while cutting, Backspace to
+   delete a block, Ctrl+Shift+Z for redo, and the keys inside the table, list, OCR and formula editors. */
+const KEYACTS = [
+  {g: 'Tools', id: 'select', label: 'Select tool', key: 'V', run: () => !state.ordering && setMode('select')},
+  {g: 'Tools', id: 'draw', label: 'Draw box', key: 'B', run: () => !state.ordering && setMode('draw')},
+  {g: 'Tools', id: 'cut', label: 'Cut shape (scissors)', key: 'S', run: () => !state.ordering && setMode('cut')},
+  {g: 'Tools', id: 'order', label: 'Click to order', key: 'O', run: () => !state.ordering && setMode('order')},
+  {g: 'Tools', id: 'tag', label: 'Auto tag this page', key: 'A', run: () => autoTag([cur()])},
+  {g: 'Tools', id: 'tagAll', label: 'Auto tag all pages', key: '', run: () => $('#tagAll').click()},
+  {g: 'Tools', id: 'autoOrder', label: 'Auto order this page', key: '', run: () => $('#autoPage').click()},
+  {g: 'Tools', id: 'ocr', label: 'Read text (OCR)', key: '', run: () => $('#ocrBtn').click()},
+  {g: 'Tools', id: 'verify', label: 'Verify text', key: '', run: () => !$('#verifyBtn').disabled && $('#verifyBtn').click()},
+  {g: 'Tools', id: 'notes', label: 'Link notes', key: '', run: () => $('#refsBtn').click()},
+  {g: 'Tools', id: 'xref', label: 'Cross-references', key: '', run: () => $('#xrefBtn').click()},
+  {g: 'Tools', id: 'caps', label: 'Fix capitals', key: '', run: () => $('#capsBtn').click()},
+  {g: 'Pages and view', id: 'view', label: 'Swap page view and Word view', key: 'W', run: () => setView(state.view === 'word' ? 'page' : 'word')},
+  {g: 'Pages and view', id: 'next', label: 'Next page', key: 'PageDown', any: true, run: () => showPage(state.cur + 1)},
+  {g: 'Pages and view', id: 'prev', label: 'Previous page', key: 'PageUp', any: true, run: () => showPage(state.cur - 1)},
+  {g: 'Pages and view', id: 'goto', label: 'Go to a page number', key: 'Ctrl+G', typing: true, run: () => $('#goPage').focus()},
+  {g: 'Pages and view', id: 'zoomIn', label: 'Zoom in', key: '=', run: () => $('#zoomIn').click()},
+  {g: 'Pages and view', id: 'zoomOut', label: 'Zoom out', key: '-', run: () => $('#zoomOut').click()},
+  {g: 'Pages and view', id: 'zoomFit', label: 'Fit the page in the window', key: '0', run: () => $('#zoomFit').click()},
+  {g: 'Editing', id: 'undo', label: 'Undo', key: 'Ctrl+Z', run: () => undo()},
+  {g: 'Editing', id: 'redo', label: 'Redo', key: 'Ctrl+Y', run: () => redo()},
+  {g: 'Editing', id: 'del', label: 'Delete the selected block', key: 'Delete', run: () => state.sel && state.mode !== 'cut' && deleteSel()},
+  {g: 'Files and help', id: 'open', label: 'Open a file', key: 'Ctrl+O', typing: true, noDoc: true, run: () => $('#openBtn').click()},
+  {g: 'Files and help', id: 'export', label: 'Export', key: 'Ctrl+E', typing: true, run: () => !$('#exportBtn').disabled && $('#exportBtn').click()},
+  {g: 'Files and help', id: 'manual', label: 'User manual', key: 'F1', typing: true, noDoc: true, run: () => openManual()},
+  {g: 'Files and help', id: 'keys', label: 'Show the shortcut list', key: '?', noDoc: true, run: () => showKeys()},
+  {g: 'Files and help', id: 'settings', label: 'Settings', key: 'Ctrl+,', typing: true, noDoc: true, run: () => openSettings()},
+];
+// Keys the app or Windows already uses, or that every window needs
+const KEYRESERVED = {'Escape': 'closes windows and goes back to Select', 'Tab': 'moves between buttons', 'Shift+Tab': 'moves between buttons', 'Enter': 'presses buttons',
+  'Space': 'presses buttons', 'Ctrl+C': 'is Copy', 'Ctrl+V': 'is Paste', 'Ctrl+X': 'is Cut', 'Ctrl+A': 'is Select all', 'Ctrl+R': 'reloads the app', 'F5': 'reloads the app',
+  'Ctrl+0': 'resets the app zoom', 'Ctrl+=': 'is the app zoom', 'Ctrl+-': 'is the app zoom', 'Ctrl+Shift+I': 'opens developer tools', 'F11': 'is full screen', 'F12': 'opens developer tools',
+  'Alt+F4': 'closes the app', 'Backspace': 'deletes text', 'Ctrl+Shift+Z': 'is Redo', 'Alt': 'opens the menu bar'};
+const KEYNAMES = {' ': 'Space', 'ArrowLeft': 'Left', 'ArrowRight': 'Right', 'ArrowUp': 'Up', 'ArrowDown': 'Down', 'Esc': 'Escape', 'Del': 'Delete', '+': '='};
+function comboOf(e){
+  let k = e.key; if (!k || /^(Control|Shift|Alt|Meta|AltGraph|CapsLock|NumLock|Dead|Unidentified|Process)$/.test(k)) return null;
+  k = KEYNAMES[k] || k;
+  const named = k.length > 1, letter = /^[a-z]$/i.test(k);
+  if (letter) k = k.toUpperCase();
+  const mods = [];
+  if (e.ctrlKey || e.metaKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey && (named || letter || mods.length)) mods.push('Shift'); // shift is part of a symbol like ? or *, so it is left out there
+  return [...mods, k].join('+');
+}
+const keyLabel = c => !c ? 'Not set' : c.replace(/\+/g, ' + ').replace(/ \+  \+ /, ' + +').replace(/^=$/, '= or +').replace(/PageDown/, 'Page Down').replace(/PageUp/, 'Page Up');
+let keymap = {};
+function loadKeys(){ let saved = {}; try { saved = JSON.parse(localStorage.getItem('pdf2word:keys') || '{}') || {}; } catch {}
+  keymap = {}; KEYACTS.forEach(a => keymap[a.id] = a.id in saved ? saved[a.id] : a.key); }
+function saveKeys(){ const out = {}; KEYACTS.forEach(a => { if (keymap[a.id] !== a.key) out[a.id] = keymap[a.id]; }); try { localStorage.setItem('pdf2word:keys', JSON.stringify(out)); } catch {} applyKeyLabels(); }
+const actFor = combo => KEYACTS.find(a => keymap[a.id] && keymap[a.id] === combo);
+// Button tooltips show the current key, like "Select blocks (V)"
+const KEYHINTS = {select: '[data-mode=select]', draw: '[data-mode=draw]', cut: '[data-mode=cut]', order: '[data-mode=order]', tag: '#tagPage', undo: '#undoBtn', redo: '#redoBtn',
+  next: '#next', prev: '#prev', zoomIn: '#zoomIn', zoomOut: '#zoomOut', zoomFit: '#zoomFit', keys: '#keysBtn', open: '#openBtn', export: '#exportBtn', view: '[data-view=word]', manual: '#manualBtn', settings: '#setBtn'};
+function applyKeyLabels(){
+  for (const [id, q] of Object.entries(KEYHINTS)) document.querySelectorAll(q).forEach(b => {
+    const base = (b.dataset.tip ||= (b.title || b.getAttribute('aria-label') || '').replace(/\s*\([^)]*\)\s*$/, ''));
+    const c = keymap[id]; b.title = c ? `${base} (${keyLabel(c)})` : base;
+    if (c) b.setAttribute('aria-keyshortcuts', c.replace(/Ctrl/g, 'Control').replace(/^=$/, '=')); else b.removeAttribute('aria-keyshortcuts');
+  });
+  if ($('#keysList')) renderKeysList();
+  document.querySelectorAll('kbd[data-act]').forEach(k => k.textContent = keyLabel(keymap[k.dataset.act]));
+}
+loadKeys();
+
 addEventListener('keydown', e => {
-  if (!state.doc || $('#exportDlg').open || tdlg.open || ldlg.open || $('#capsDlg').open || $('#refsDlg').open || $('#xrefDlg').open || $('#keysDlg').open || $('#ocrDlg').open || $('#ocrRunDlg').open || $('#mathDlg').open || !menu.hidden) return;
+  if (keyCapture) return;
+  if ($('#exportDlg').open || tdlg.open || ldlg.open || $('#capsDlg').open || $('#refsDlg').open || $('#xrefDlg').open || $('#keysDlg').open || $('#ocrDlg').open || $('#ocrRunDlg').open || $('#mathDlg').open || $('#setDlg').open || $('#manDlg').open || !menu.hidden) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-  const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !typing, k = e.key.toLowerCase();
-  if (plain && !state.ordering && {v: 'select', b: 'draw', s: 'cut', o: 'order'}[k]) { e.preventDefault(); setMode({v: 'select', b: 'draw', s: 'cut', o: 'order'}[k]); return; }
-  if (plain && k === 'a') { e.preventDefault(); autoTag([cur()]); return; }
-  if (plain && k === 'w') { e.preventDefault(); setView(state.view === 'word' ? 'page' : 'word'); return; }
-  if (plain && e.key === '?') { e.preventDefault(); $('#keysDlg').showModal(); return; }
-  if (!typing && e.key === 'PageDown') { e.preventDefault(); showPage(state.cur + 1); return; }
-  if (!typing && e.key === 'PageUp') { e.preventDefault(); showPage(state.cur - 1); return; }
-  if ((e.ctrlKey || e.metaKey) && k === 'e') { e.preventDefault(); $('#exportBtn').click(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && state.sel && state.mode !== 'cut') { e.preventDefault(); deleteSel(); }
+  const combo = comboOf(e), act = combo && actFor(combo);
+  if (act) {
+    const plainKey = !/^(Ctrl|Alt)\+/.test(combo) && !/^F\d+$/.test(combo);
+    if (typing && !act.typing && (plainKey || act.id === 'undo' || act.id === 'redo')) return; // let the box have its own keys
+    if (!state.doc && !act.noDoc) return;
+    e.preventDefault(); act.run(); return;
+  }
+  if (!state.doc) return;
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); redo(); }
+  else if (e.key === 'Backspace' && !typing && state.sel && state.mode !== 'cut') { e.preventDefault(); deleteSel(); }
   else if (state.mode === 'cut' && e.key === 'Enter' && !typing) { e.preventDefault(); finishCut(); }
   else if (state.mode === 'cut' && e.key === 'Backspace' && !typing && cutPts.length) { e.preventDefault(); cutPts.pop(); drawCut(); }
   else if (e.key === 'Escape' && state.mode !== 'select') { cutPts = []; state.cutTarget = null; setMode('select'); }
@@ -2508,8 +2577,7 @@ $('#goForm').addEventListener('submit', e => {
   $('#goPage').blur(); showPage(n - 1); say(`Page ${n} of ${N}.`);
 });
 $('#goPage').addEventListener('focus', e => e.target.select());
-addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g' && state.doc && !tdlg.open && !ldlg.open) { e.preventDefault(); $('#goPage').focus(); } });
-$('#keysBtn').onclick = () => $('#keysDlg').showModal();
+$('#keysBtn').onclick = () => showKeys();
 $('#keysClose').onclick = () => $('#keysDlg').close();
 
 /* ---------- remember work on each PDF in this browser ---------- */
@@ -3861,4 +3929,132 @@ function wireIMath(r){
     commit('Turned math back into text'); editNthMath(r, k, l => raw || l.replace(/\\([a-zA-Z]+)\s*/g, (m, w) => { const g = GREEK.indexOf(w); return g >= 0 && g % 2 === 0 ? GREEK[g + 1] : w; }).replace(/[{}]/g, ''));
     if (r.imath) r.imath.splice(k, 1); render(); say('Turned back into ordinary text.'); });
 }
+
+/* ---------- shortcut list, Settings (change shortcuts) and the user manual ---------- */
+function renderKeysList(){
+  const groups = [...new Set(KEYACTS.map(a => a.g))];
+  $('#keysList').innerHTML = groups.map(g => `<tr><th colspan="2">${esc(g)}</th></tr>` + KEYACTS.filter(a => a.g === g && keymap[a.id]).map(a =>
+    `<tr><td><kbd>${esc(keyLabel(keymap[a.id]))}</kbd></td><td>${esc(a.label)}</td></tr>`).join('')).join('');
+}
+function showKeys(){ renderKeysList(); if (!$('#keysDlg').open) $('#keysDlg').showModal(); }
+$('#keysEdit').onclick = () => { $('#keysDlg').close(); openSettings(); };
+
+let keyCapture = null; // the action waiting for a key
+let draft = null;       // the shortcut being built: {id, mods: Set, main}
+const MODORDER = ['Ctrl', 'Alt', 'Shift'];
+const draftCombo = d => { if (!d || !d.main) return '';
+  const named = d.main.length > 1, letter = /^[A-Z]$/.test(d.main), hasCA = d.mods.has('Ctrl') || d.mods.has('Alt');
+  return [...MODORDER.filter(m => d.mods.has(m) && (m !== 'Shift' || named || letter || hasCA)), d.main].join('+'); };
+const chip = (k, i) => `<span class="kbchip"><kbd>${esc(keyLabel(k))}</kbd><button type="button" class="kbx" data-kbdrop="${esc(k)}" aria-label="Remove ${esc(keyLabel(k))}">×</button></span>`;
+function openSettings(){ keyCapture = null; draft = null; renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); $('#setFind').focus(); }
+function draftHtml(a){
+  const keys = [...MODORDER.filter(m => draft.mods.has(m)), ...(draft.main ? [draft.main] : [])];
+  return `<div class="kbdraft">${keys.map(chip).join('<span class="kbplus">+</span>')}
+    ${keyCapture ? `<span class="kbwait">${keys.length ? '+ ' : ''}press a key…</span>` : `<button type="button" class="sm kbadd" data-kbadd="1" title="Add another key to this shortcut, like Shift" aria-label="Add another key">+</button>`}
+    </div><div class="kbbtns"><button type="button" class="go sm" data-kbsave="1"${draft.main && !keyCapture ? '' : ' disabled'}>Save</button><button type="button" class="sm" data-kbcancel="1">Cancel</button></div>`;
+}
+function renderSettings(msg){
+  const q = $('#setFind').value.trim().toLowerCase(), groups = [...new Set(KEYACTS.map(a => a.g))];
+  const rows = groups.map(g => {
+    const acts = KEYACTS.filter(a => a.g === g && (!q || a.label.toLowerCase().includes(q) || keyLabel(keymap[a.id]).toLowerCase().includes(q) || draft?.id === a.id));
+    if (!acts.length) return '';
+    return `<h3>${esc(g)}</h3><ul class="kblist">` + acts.map(a => {
+      const c = keymap[a.id], changed = c !== a.key;
+      if (draft && draft.id === a.id) return `<li class="wait"><span class="kbname">${esc(a.label)}</span>${draftHtml(a)}</li>`;
+      return `<li><span class="kbname">${esc(a.label)}</span>
+        <button type="button" class="kbkey${c ? '' : ' none'}" data-kb="${a.id}" aria-label="${esc(a.label)}: ${esc(keyLabel(c))}. Click to change.">${c ? c.split(/\+(?=.)/).map(k => `<kbd>${esc(keyLabel(k))}</kbd>`).join('<span class="kbplus">+</span>') : '<kbd>Not set</kbd>'}</button>
+        <span class="kbmore">${c ? `<button type="button" class="sm ghost" data-kbclear="${a.id}" title="Remove this shortcut">Clear</button>` : ''}${changed ? `<button type="button" class="sm ghost" data-kbreset="${a.id}" title="Back to ${esc(keyLabel(a.key))}">Default</button>` : ''}</span></li>`;
+    }).join('') + '</ul>';
+  }).join('');
+  $('#setKeys').innerHTML = rows || '<p class="hint">No action matches that.</p>';
+  $('#setMsg').innerHTML = msg || ''; $('#setMsg').hidden = !msg;
+  $('#setResetAll').disabled = KEYACTS.every(a => keymap[a.id] === a.key);
+}
+const focusRow = id => setTimeout(() => ($(`[data-kb="${id}"]`) || $('[data-kbsave]:not(:disabled)') || $('[data-kbadd]') || $('[data-kbcancel]'))?.focus(), 0);
+function listen(msg){ keyCapture = draft.id; renderSettings(msg); $('[data-kbcancel]')?.focus(); }
+function saveDraft(){
+  const combo = draftCombo(draft), a = KEYACTS.find(x => x.id === draft.id);
+  if (!combo) { renderSettings('Add a key that isn\'t Ctrl, Alt or Shift, like <kbd>P</kbd>.'); return; }
+  if (KEYRESERVED[combo]) { renderSettings(`<kbd>${esc(keyLabel(combo))}</kbd> can't be used: it ${esc(KEYRESERVED[combo])}. Remove a key or add another one.`); return; }
+  const other = KEYACTS.find(x => x.id !== a.id && keymap[x.id] === combo);
+  if (other) {
+    renderSettings(`<kbd>${esc(keyLabel(combo))}</kbd> is already used for <b>${esc(other.label)}</b>. <span class="row"><button type="button" class="go sm" id="kbSwap">Use it for ${esc(a.label)}</button><button type="button" class="sm" id="kbKeep">Keep it as it is</button></span>`);
+    $('#kbSwap').onclick = () => { keymap[other.id] = ''; keymap[a.id] = combo; draft = null; saveKeys();
+      renderSettings(`${esc(a.label)} is now <kbd>${esc(keyLabel(combo))}</kbd>. ${esc(other.label)} has no shortcut now.`); say(a.label + ' is now ' + keyLabel(combo)); focusRow(a.id); };
+    $('#kbKeep').onclick = () => { draft = null; renderSettings('Not changed.'); focusRow(a.id); };
+    $('#kbSwap').focus(); return;
+  }
+  keymap[a.id] = combo; draft = null; saveKeys();
+  renderSettings(`${esc(a.label)} is now <kbd>${esc(keyLabel(combo))}</kbd>.`); say(a.label + ' is now ' + keyLabel(combo)); focusRow(a.id);
+}
+$('#setFind').addEventListener('input', () => renderSettings());
+$('#setKeys').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.kb) { draft = {id: b.dataset.kb, mods: new Set(), main: ''}; listen('Press the key you want, like <kbd>P</kbd>. Then use <b>+</b> to add another key, like <kbd>Shift</kbd>, and press <b>Save</b>. You can also hold <kbd>Shift</kbd> and press <kbd>P</kbd> together. <kbd>Esc</kbd> cancels.'); return; }
+  if (b.dataset.kbadd) { listen('Press the next key, like <kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>.'); return; }
+  if (b.dataset.kbdrop) { const k = b.dataset.kbdrop; if (draft.main === k) draft.main = ''; else draft.mods.delete(k); keyCapture = null; renderSettings(draft.main ? '' : 'Press <b>+</b> to add a key.'); $('[data-kbadd]')?.focus(); return; }
+  if (b.dataset.kbsave) { saveDraft(); return; }
+  if (b.dataset.kbcancel) { const id = draft.id; draft = null; keyCapture = null; renderSettings('Not changed.'); focusRow(id); return; }
+  const id = b.dataset.kbclear || b.dataset.kbreset, a = KEYACTS.find(x => x.id === id); if (!a) return;
+  if (b.dataset.kbclear) { keymap[id] = ''; saveKeys(); renderSettings(`${esc(a.label)} has no shortcut now.`); say(a.label + ' has no shortcut now.'); }
+  else {
+    const other = a.key && KEYACTS.find(x => x.id !== id && keymap[x.id] === a.key);
+    if (other) keymap[other.id] = '';
+    keymap[id] = a.key; saveKeys();
+    renderSettings(`${esc(a.label)} is back to <kbd>${esc(keyLabel(a.key))}</kbd>.` + (other ? ` ${esc(other.label)} no longer has a shortcut.` : ''));
+  }
+  focusRow(id);
+});
+const MODKEY = {Shift: 'Shift', Control: 'Ctrl', Meta: 'Ctrl', Alt: 'Alt'};
+$('#setDlg').addEventListener('keydown', e => {
+  if (!keyCapture) { if (e.key === 'Escape' && draft) { e.preventDefault(); const id = draft.id; draft = null; renderSettings('Not changed.'); focusRow(id); } return; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keyCapture = null; if (!draft.main && !draft.mods.size) { const id = draft.id; draft = null; renderSettings('Not changed.'); focusRow(id); } else { renderSettings(); $('[data-kbadd]')?.focus(); } return; }
+  if (e.key === 'Tab') return;
+  e.preventDefault(); e.stopPropagation();
+  if (MODKEY[e.key]) { if (e.repeat) return; draft.mods.add(MODKEY[e.key]); renderSettings(draft.main ? 'Press another key, or let go to finish.' : 'Keep holding it and press the main key, like <kbd>P</kbd>, or let go and use <b>+</b>.'); $('[data-kbcancel]')?.focus(); return; }
+  const combo = comboOf(e); if (!combo) return;
+  const parts = combo.split(/\+(?=.)/); draft.main = parts.pop(); parts.forEach(m => draft.mods.add(m));
+  if (e.shiftKey && (draft.main.length > 1 || /^[A-Z]$/.test(draft.main))) draft.mods.add('Shift');
+  keyCapture = null; renderSettings(`This shortcut will be <kbd>${esc(keyLabel(draftCombo(draft)))}</kbd>. Press <b>Save</b>, or <b>+</b> to add another key.`);
+  $('[data-kbsave]')?.focus();
+}, true);
+// letting go of Shift, Ctrl or Alt on its own ends that step, so + adds the next key
+$('#setDlg').addEventListener('keyup', e => {
+  if (!keyCapture || !MODKEY[e.key] || !draft) return;
+  e.preventDefault(); keyCapture = null;
+  renderSettings(draft.main ? `This shortcut will be <kbd>${esc(keyLabel(draftCombo(draft)))}</kbd>. Press <b>Save</b>, or <b>+</b> to add another key.` : 'Now press <b>+</b> and then the main key, like <kbd>P</kbd>.');
+  $(draft.main ? '[data-kbsave]' : '[data-kbadd]')?.focus();
+}, true);
+$('#setResetAll').onclick = () => { keyCapture = null; draft = null; KEYACTS.forEach(a => keymap[a.id] = a.key); saveKeys(); renderSettings('Every shortcut is back to how it came.'); say('Shortcuts reset.'); };
+$('#setClose').onclick = () => $('#setDlg').close();
+$('#setDlg').addEventListener('close', () => { keyCapture = null; draft = null; });
+$('#setBtn').onclick = () => openSettings();
+
+// User manual: a contents list on the left, the guide on the right, and a search box
+function openManual(id){
+  if (!$('#manDlg').open) $('#manDlg').showModal();
+  applyKeyLabels();
+  if (id) manGo(id); else $('#manFind').focus();
+}
+function manGo(id){ const sec = $('#man-' + id); if (!sec) return; sec.scrollIntoView({block: 'start'});
+  document.querySelectorAll('#manToc a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#man-' + id)); sec.querySelector('h2')?.focus({preventScroll: true}); }
+$('#manToc').innerHTML = [...document.querySelectorAll('#manBody > section')].map(sec => `<li><a href="#${sec.id}">${esc(sec.querySelector('h2').textContent)}</a></li>`).join('');
+document.querySelectorAll('#manBody h2').forEach(h => h.tabIndex = -1);
+$('#manToc').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); manGo(a.getAttribute('href').slice(5)); });
+$('#manBody').addEventListener('click', e => { const a = e.target.closest('a[href^="#man-"]'); if (!a) return; e.preventDefault(); manGo(a.getAttribute('href').slice(5)); });
+$('#manFind').addEventListener('input', () => {
+  const q = $('#manFind').value.trim().toLowerCase(); let n = 0;
+  document.querySelectorAll('#manBody > section').forEach(sec => { const hit = !q || sec.textContent.toLowerCase().includes(q); sec.hidden = !hit; if (hit) n++;
+    const li = $('#manToc').querySelector(`a[href="#${sec.id}"]`)?.parentElement; if (li) li.hidden = !hit; });
+  $('#manNone').hidden = n > 0;
+  $('#manCount').textContent = q ? `${n} ${n === 1 ? 'section' : 'sections'} mention "${$('#manFind').value.trim()}".` : '';
+});
+$('#manClose').onclick = () => $('#manDlg').close();
+$('#manualBtn').onclick = () => openManual();
+$('#manKeysBtn').onclick = () => showKeys();
+$('#helpKeys').onclick = () => showKeys();
+$('#manSetBtn').onclick = () => openSettings();
+// the installed app's Help menu calls these
+window.openManual = openManual; window.openSettings = openSettings; window.showKeys = showKeys;
+applyKeyLabels();
 }
