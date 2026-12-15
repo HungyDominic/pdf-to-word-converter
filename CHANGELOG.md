@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.5
+- Appearance setting: Light, Dark or Match my computer.
+
 ## 1.0.4
 - Settings with a shortcut editor: change any key, combine keys with +, see conflicts, reset to defaults.
 - New shortcuts for zoom, open file, manual and Settings.
