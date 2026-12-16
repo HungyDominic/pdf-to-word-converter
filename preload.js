@@ -5,8 +5,10 @@ const fs = require('fs'), fsp = fs.promises, os = require('os'), path = require(
 window.__setNativeTheme = t => ipcRenderer.send('theme', t);
 const full = p => path.resolve(String(p).replace(/^~(?=$|[\\/])/, os.homedir()));
 const desktop = {
-  Menu: {}, app: {dock: {setIcon: async () => {}}},
-  os: {platform: async () => process.platform},
+  Menu: {}, app: {dock: {setIcon: async () => {}}, version: ipcRenderer.sendSync('app-version')},
+  os: {platform: async () => process.platform, release: `Windows ${os.release()}`},
+  // Report a problem: a picture of the app window, as PNG bytes
+  captureWindow: async () => new Uint8Array(await ipcRenderer.invoke('capture')),
   fs: {
     exists: async p => { try { await fsp.access(full(p)); return true; } catch { return false; } },
     mkdir: async (p, o) => { await fsp.mkdir(full(p), o); },

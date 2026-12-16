@@ -3,6 +3,8 @@
 const {app, BrowserWindow, protocol, net, shell, Menu, ipcMain, dialog, nativeTheme} = require('electron');
 // The app was called "PDF to Word Converter" before 1.0.7. Keep using that data folder so saved work, shortcuts and settings carry over.
 app.setPath('userData', require('path').join(app.getPath('appData'), 'PDF to Word Converter'));
+ipcMain.on('app-version', e => { e.returnValue = app.getVersion(); });
+ipcMain.handle('capture', async e => { const w = BrowserWindow.fromWebContents(e.sender); return (await w.webContents.capturePage()).toPNG(); });
 ipcMain.on('theme', (e, t) => { nativeTheme.themeSource = ['light', 'dark', 'system'].includes(t) ? t : 'system'; });
 const path = require('path'), url = require('url'), fs = require('fs');
 // files given on the command line, e.g. when a PDF, PowerPoint or picture is opened from Explorer with DocuA11y
@@ -49,7 +51,7 @@ const template = [
   {label: 'File', submenu: [{label: 'Open file…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: () => pageCall('openFileDialog')}, {type: 'separator'}, {role: 'quit', label: 'Exit'}]},
   {label: 'Edit', submenu: [{role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
   {label: 'View', submenu: [{role: 'reload'}, {role: 'resetZoom'}, {role: 'zoomIn'}, {role: 'zoomOut'}, {type: 'separator'}, {role: 'togglefullscreen'}, {role: 'toggleDevTools'}]},
-  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {label: 'Welcome tour', click: () => pageCall('startTour')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
+  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {label: 'Welcome tour', click: () => pageCall('startTour')}, {label: 'Report a problem…', click: () => pageCall('openReport')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
 ];
 
 // release notes come from GitHub as HTML or Markdown; show them as plain text in the update box
