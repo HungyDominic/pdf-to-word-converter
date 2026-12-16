@@ -1025,7 +1025,7 @@ function renderDetail(){
   const r = cur().regions.find(r => r.id === state.sel);
   if (r && isField(r)) { d.innerHTML = fieldPanel(r); $('#dDel').onclick = deleteSel; wireFieldPanel(r); return; }
   if (!r) {
-    d.innerHTML = `<h2>Select a block</h2><p class="hint">Click a block on the page, or pick one from the reading order list, to change its type, edit its text or add alt text. Press Delete to remove the selected block.</p>`;
+    d.innerHTML = `<h2>Select a block</h2><p class="hint">Click a block on the page or in the reading order list.</p>`;
     return;
   }
   const isImg = r.kind === 'img';
@@ -1040,19 +1040,17 @@ function renderDetail(){
       <p class="hint">Describe what the image shows and why it is there.</p></div>
       <label class="chk"><input type="checkbox" id="dDeco"${r.deco ? ' checked' : ''}> Decorative (kept in Word and marked as decorative, so screen readers skip it)</label>`
     : r.kind === 'table' ? `<div class="row"><button type="button" class="go" id="dEditTbl">Edit table</button></div>
-      <p class="hint">Opens the table editor, where you fix cells and choose which are header cells and which are data cells.</p>
       <div class="scroll" id="dGrid"></div>`
     : r.kind === 'math' ? mathPanel(r)
     : r.kind === 'ul' || r.kind === 'ol' ? `<div class="row"><button type="button" class="go" id="dEditList">Edit list</button></div>
-      <p class="hint">Opens the list editor, where you fix levels, numbering and items.</p>
       ${imathPanel(r)}
       ${prevList(r) ? `<label class="chk"><input type="checkbox" id="dCont"${r.cont ? ' checked' : ''}> Continued from the list on page ${prevList(r).page}</label>` : ''}
       <div class="lprev" id="dList">${r.cont && prevList(r) ? contMarkers(r, ensureList(r).items, r.levels, r.start).map((m, i) => `<div style="padding-inline-start:${r.items[i].lvl * 24 + (r.items[i].cont ? 24 : 0)}px">${esc(m)} ${esc(r.items[i].t)}</div>`).join('') : listHTML(ensureList(r))}</div>`
     : `<div><label for="dText">Text</label><textarea id="dText" rows="7">${esc(r.text)}</textarea>
-      <p class="hint">${r.kind === 'poem' ? 'One line of the poem per line. A blank line starts a new stanza. Spaces at the start of a line indent it (4 spaces for each step). Line numbers in the margin are left out.' : r.kind === 'notes' ? 'One note per line, starting with its number, like "12. Author, title…".' : (r.kind === 'p' ? 'A blank line starts a new paragraph.' : 'Fix any spelling the PDF got wrong here.') + (/\[\^/.test(r.text) ? ' [^3] is a link to note 3.' : '') + (/\]\(#r\d+\)/.test(r.text) ? ' [words](#r12) is a cross-reference link.' : '') + (/\]\((https?:|mailto:)/.test(r.text) ? ' [words](https://…) is a web link.' : '')}</p>
+      <p class="hint">${r.kind === 'poem' ? 'One line per line. A blank line starts a new stanza.' : r.kind === 'notes' ? 'One note per line, starting with its number, like "12. Author, title…".' : (r.kind === 'p' ? 'A blank line starts a new paragraph.' : '') + (/\[\^/.test(r.text) ? ' [^3] is a link to note 3.' : '') + (/\]\(#r\d+\)/.test(r.text) ? ' [words](#r12) is a cross-reference link.' : '') + (/\]\((https?:|mailto:)/.test(r.text) ? ' [words](https://…) is a web link.' : '')}</p>
       <div class="row"><button type="button" id="dAddMath" class="sm" title="Turn the selected words into math, or add math at the cursor">∑ Insert math</button></div>
       ${IMATHKINDS.test(r.kind) ? imathPanel(r) : ''}
-      <div class="row"><button type="button" id="dAddLink" class="sm"><svg class="ic"><use href="#i-link"/></svg>Add link</button><span class="hint">Select words in the text first, then add the web address.</span></div>
+      <div class="row"><button type="button" id="dAddLink" class="sm"><svg class="ic"><use href="#i-link"/></svg>Add link</button></div>
       <div class="linkform" id="dLinkForm" hidden>
         <div><label for="dLinkText">Link text (what screen readers read out)</label><input type="text" id="dLinkText"></div>
         <div><label for="dLinkUrl">Web address</label><input type="text" id="dLinkUrl" placeholder="https://" spellcheck="false" inputmode="url"></div>
@@ -1111,7 +1109,7 @@ function setKind(r, k){
   render();
 }
 function tableHTML(g){
-  return `<table class="tprev"><caption class="hint">Preview of the Word table. Blue cells are column headers, purple cells are row headers.</caption>${g.map((row, i) => `<tr>${row.map((c, j) => c.h
+  return `<table class="tprev"><caption class="hint">Blue = column headers, purple = row headers.</caption>${g.map((row, i) => `<tr>${row.map((c, j) => c.h
     ? `<th scope="${c.s === 'row' ? 'row' : 'col'}">${esc(c.t)}</th>` : `<td>${esc(c.t)}</td>`).join('')}</tr>`).join('')}</table>`;
 }
 function drawGrid(r){ $('#dGrid').innerHTML = (r.title ? `<p style="margin:0 0 4px;font-weight:600">${esc(r.title)}</p>` : '') + (r.desc ? `<p class="hint" style="margin:0 0 6px">Description: ${esc(r.desc)}</p>` : `<p class="hint" style="margin:0 0 6px">No table description yet.</p>`) + tableHTML(r.grid); }
@@ -1129,6 +1127,7 @@ function drawPreview(r){
   c.getContext('2d').drawImage(canvas, r.x * s, r.y * s, sw, sh, 0, 0, c.width, c.height);
 }
 function deleteSel(){ if (state.sel) deleteRegion(state.sel); }
+window.deleteSelected = () => state.sel && state.mode !== 'cut' && deleteSel();
 function deleteRegion(id){
   const pg = cur();
   const was = pg.regions.find(r => r.id === id);
@@ -2714,7 +2713,7 @@ function openExport(mode){
   const reopen = dlg.open;
   dlg.dataset.mode = mode;
   $('#exType').value = mode; $('#exType').options[1].disabled = !!state.slides;
-  $('#exTypeHint').textContent = state.slides ? 'Tagged PDF is for PDF files, so it is not offered for PowerPoint.' : mode === 'pdf' ? 'Keeps the PDF exactly as it looks and adds real tags from your blocks.' : 'A new, editable Word document built from your blocks.';
+  $('#exTypeHint').textContent = state.slides ? 'Tagged PDF is for PDF files, so it is not offered for PowerPoint.' : mode === 'pdf' ? '' : '';
   $('#exTitle').textContent = 'Export';
   $('#doExport').textContent = mode === 'pdf' ? 'Create tagged PDF' : 'Create Word file';
   $('#docTitle').previousElementSibling.textContent = mode === 'pdf' ? 'Document title (shown in the PDF reader\'s title bar)' : 'Document title (saved in the Word file properties)';
@@ -4451,7 +4450,7 @@ function fieldPanel(r){
       <div class="row"><button type="button" class="sm" id="fNameLab"${lab ? '' : ' disabled'}>Name it from the label</button></div></div>
     <div><label for="fTu">${f.t === 'radio' ? 'Tooltip for the group (the question screen readers say)' : 'Tooltip (what screen readers say)'}</label><textarea id="fTu" rows="2">${esc(f.tu)}</textarea>
       ${lab ? `<div class="row"><button type="button" class="sm" id="fUseLab">Use the label: "${esc(lab.slice(0, 60))}"</button></div>` : '<p class="hint">No label found next to this field. Type what it is for, like "Date of birth, month, day and year".</p>'}
-      <p class="hint">Say what to enter and any format, for example "Phone number, 10 digits". Screen readers also say the field type and whether it is required.</p></div>
+</div>
     ${f.t === 'radio' ? `<div><label for="fOn">This button's choice</label><input type="text" id="fOn" value="${esc(f.on)}">
       <p class="hint">Screen readers say it with the group's question, like "Do you have a card? Yes". Each button in a group needs its own choice.</p></div>` : ''}
     <fieldset class="rangeBox"><legend>Answer</legend>

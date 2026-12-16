@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.14 (2026-12-16)
+- Menu bar reorganised into File, Edit, View, Tools and Help. Start screen shows plain file-type tags. Explanatory text trimmed across the side panel and windows.
+
 ## 1.0.13 (2026-12-16)
 - Report a problem (Help menu): email, summary, details, up to 5 screenshots (file, paste or window capture), app version and optional technical details, sent as a ticket to the private support list. Save-as-file fallback.
 
