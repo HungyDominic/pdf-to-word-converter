@@ -5,7 +5,7 @@
 <script>try{var t=localStorage.getItem("pdf2word:theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DocuA11y</title>
-<meta name="claude:search" content="A tool for turning a PDF, PowerPoint file or scanned picture (PNG, JPEG, TIFF) into an accessible Word document or tagged PDF, with OCR for scanned pages and a check of misread words. Drop in a file, the tool finds the text blocks and images on each page and outlines them, and you choose headings, set the reading order by clicking blocks in turn or with auto order, draw boxes around extra content, add alt text, and export a .docx, with a Word view that shows the document as Word will show it. It looks like a document editor with a page view, coloured outlines and numbered badges, and a side panel. Also called a PDF remediation helper or reading order tool.">
+<meta name="claude:search" content="A tool for turning a PDF, Word file, PowerPoint file or scanned picture (PNG, JPEG, TIFF) into an accessible Word document or tagged PDF, with OCR for scanned pages and a check of misread words. Drop in a file, the tool finds the text blocks and images on each page and outlines them, and you choose headings, set the reading order by clicking blocks in turn or with auto order, draw boxes around extra content, add alt text, and export a .docx, with a Word view that shows the document as Word will show it. It looks like a document editor with a page view, coloured outlines and numbered badges, and a side panel. Also called a PDF remediation helper or reading order tool.">
 <link rel="icon" type="image/png" href="logo-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -905,10 +905,10 @@ aside details.fold:not([open])>summary{margin-bottom:0}
   </div>
   <span class="fname" id="fileName" hidden></span>
   <span class="savestate" id="saveState" hidden aria-live="off"><svg class="ic"><use href="#i-check"/></svg><span>Saved</span></span>
-  <button id="openBtn" type="button" title="Open a PDF, PowerPoint or picture"><svg class="ic"><use href="#i-open"/></svg>Open file</button>
+  <button id="openBtn" type="button" title="Open a PDF, Word, PowerPoint or picture"><svg class="ic"><use href="#i-open"/></svg>Open file</button>
   <button id="helpBtn" type="button" popovertarget="mnHelp" aria-haspopup="menu" aria-expanded="false" title="User manual, shortcuts and settings"><svg class="ic"><use href="#i-help"/></svg>Help<svg class="ic dn"><use href="#i-down"/></svg></button>
   <button id="exportBtn" class="go" type="button" disabled><svg class="ic"><use href="#i-export"/></svg>Export</button>
-  <input id="file" type="file" accept="application/pdf,.pdf,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.png,.jpg,.jpeg,.jfif,.gif,.webp,.bmp,.tif,.tiff" multiple class="sr" tabindex="-1" aria-hidden="true">
+  <input id="file" type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.png,.jpg,.jpeg,.jfif,.gif,.webp,.bmp,.tif,.tiff" multiple class="sr" tabindex="-1" aria-hidden="true">
 </header>
 
 <div class="menu" id="mnHelp" popover role="menu" aria-label="Help">
@@ -985,7 +985,7 @@ aside details.fold:not([open])>summary{margin-bottom:0}
     <div class="drop" id="drop">
       <svg class="dropic" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 6h22l12 12v40H16z" fill="var(--bg)" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M38 6v12h12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M33 26v20M25 38l8 8 8-8" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h2>Drop a file to start</h2>
-      <p class="fmts" aria-label="Accepted files"><span>PDF</span><span>PPTX</span><span>PNG</span><span>JPG</span><span>TIFF</span><span>GIF</span><span>BMP</span><span>WebP</span></p>
+      <p class="fmts" aria-label="Accepted files"><span>PDF</span><span>DOCX</span><span>PPTX</span><span>PNG</span><span>JPG</span><span>TIFF</span><span>GIF</span><span>BMP</span><span>WebP</span></p>
       <ol class="steps"><li><b>Tag</b> the blocks on each page</li><li><b>Order</b> them for screen readers</li><li><b>Export</b> to Word or tagged PDF</li></ol>
       <div class="row" style="justify-content:center">
         <button type="button" class="go" id="dropOpen"><svg class="ic"><use href="#i-open"/></svg>Choose a file</button>
@@ -1342,7 +1342,7 @@ aside details.fold:not([open])>summary{margin-bottom:0}
   <h2>Welcome: what this tool does</h2>
   <p>This tool turns documents into <b>accessible</b> files that screen readers and other assistive technology can read in the right order, with real headings, lists, tables and described pictures.</p>
   <ul>
-    <li><b>Goes in:</b> PDF files, PowerPoint files (.pptx) and pictures of pages (PNG, JPEG, GIF, WebP, BMP and TIFF, including multi-page TIFF).</li>
+    <li><b>Goes in:</b> PDF files, Word files (.docx), PowerPoint files (.pptx) and pictures of pages (PNG, JPEG, GIF, WebP, BMP and TIFF, including multi-page TIFF).</li>
     <li><b>Comes out:</b> a Word document (.docx) or a tagged PDF that follows the PDF/UA standard.</li>
     <li><b>Private:</b> everything runs on your computer. Nothing is uploaded anywhere.</li>
   </ul>
@@ -1362,6 +1362,7 @@ aside details.fold:not([open])>summary{margin-bottom:0}
     <li>Press <b>Open file</b> at the top (<kbd data-act="open"></kbd>), or drag a file onto the window.</li>
     <li><b>PDF:</b> each PDF page becomes a page in the tool.</li>
     <li><b>PowerPoint (.pptx):</b> each slide becomes a page. Hidden slides are left out. Titles, bullets, tables, charts, alt text and decorative marks come straight from PowerPoint. Older .ppt files must be saved as .pptx first.</li>
+    <li><b>Word (.docx):</b> the document is laid out as pages. Auto tag reads Word's own styles: Title and Heading styles become headings, Word lists become lists, typed bullets and numbers become real lists, tables keep their header settings, pictures keep their alt text and decorative marks, and footnotes become notes. Empty paragraphs are left out, and bold or large normal text is flagged as a possible heading. Export writes a new, clean Word file; the original look (fonts, colours, layout) is not kept. Tagged PDF is not offered for Word files. Older .doc files must be saved as .docx first.</li>
     <li><b>Pictures:</b> choose several at once to make one document. They are put in file-name order. Pictures open as scanned pages, so run <a href="#man-ocr">Read text (OCR)</a> next.</li>
   </ul>
   <h3>Your work is saved as you go</h3>
@@ -1373,7 +1374,7 @@ aside details.fold:not([open])>summary{margin-bottom:0}
     <li>Hover over a file and press × to take it off the list, or press <b>Clear list</b>. You can hide the list in <a href="#man-settings">Settings</a>.</li>
   </ul>
   <h3>Opening files from Windows</h3>
-  <p>In the installed app, right-click a PDF, PowerPoint or picture file in File Explorer and choose <b>Open with → DocuA11y</b>. To always open a type of file with DocuA11y, choose <b>Choose another app</b> and tick <b>Always use this app</b>.</p>
+  <p>In the installed app, right-click a PDF, Word, PowerPoint or picture file in File Explorer and choose <b>Open with → DocuA11y</b>. To always open a type of file with DocuA11y, choose <b>Choose another app</b> and tick <b>Always use this app</b>.</p>
   <p>Pages always open with no blocks until you tag them, so nothing is decided for you.</p>
 </section>
 
@@ -1982,6 +1983,7 @@ aside details.fold:not([open])>summary{margin-bottom:0}
 <script src="lib/pdf.min.js"></script>
 <script src="lib/docx.umd.js"></script>
 <script src="pptx.js"></script>
+<script src="docx.js"></script>
 <script src="tagpdf.js"></script>
 <script src="ocr.js"></script>
 <script src="imgpdf.js"></script>

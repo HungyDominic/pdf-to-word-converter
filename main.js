@@ -8,7 +8,7 @@ ipcMain.handle('capture', async e => { const w = BrowserWindow.fromWebContents(e
 ipcMain.on('theme', (e, t) => { nativeTheme.themeSource = ['light', 'dark', 'system'].includes(t) ? t : 'system'; });
 const path = require('path'), url = require('url'), fs = require('fs');
 // files given on the command line, e.g. when a PDF, PowerPoint or picture is opened from Explorer with DocuA11y
-const OPENABLE = /\.(pdf|pptx|png|jpe?g|jfif|gif|webp|bmp|tiff?)$/i;
+const OPENABLE = /\.(pdf|docx|pptx|png|jpe?g|jfif|gif|webp|bmp|tiff?)$/i;
 const fileArgs = argv => argv.slice(1).filter(a => OPENABLE.test(a) && !a.startsWith('--') && fs.existsSync(a)).map(a => path.resolve(a));
 let pending = fileArgs(process.argv), pageReady = false;
 const sendFiles = list => { if (!list.length || !win) return; if (!pageReady) { pending.push(...list); return; }
