@@ -872,7 +872,7 @@ async function build(bytes, opts){
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
 <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:format>application/pdf</dc:format><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><dc:language><rdf:Bag><rdf:li>${esc(opts.lang)}</rdf:li></rdf:Bag></dc:language></rdf:Description>
 <rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/"><pdfuaid:part>1</pdfuaid:part></rdf:Description>
-<rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Producer>PDF to Word accessibility converter</pdf:Producer></rdf:Description>
+<rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Producer>DocuA11y</pdf:Producer></rdf:Description>
 </rdf:RDF></x:xmpmeta>
 <?xpacket end="w"?>`;
   const xb = new TextEncoder().encode(xmp), mref = alloc(); put(mref.n, D('Type', N('Metadata'), 'Subtype', N('XML'), 'Length', xb.length), xb);
@@ -903,7 +903,7 @@ async function build(bytes, opts){
   }
   put(pdf.trailer.get('Root').n, cat);
   const oldInfo = await pdf.get(pdf.trailer.get('Info')), info = new Map(oldInfo instanceof Map ? oldInfo : []);
-  info.set('Title', txt(title)); info.set('Producer', txt('PDF to Word accessibility converter'));
+  info.set('Title', txt(title)); info.set('Producer', txt('DocuA11y'));
   const infoRef = pdf.trailer.get('Info') instanceof Ref ? pdf.trailer.get('Info') : alloc(); put(infoRef.n, info);
 
   /* ---------- write the update ---------- */

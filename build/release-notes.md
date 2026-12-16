@@ -1,5 +1,4 @@
-## DocuA11y 1.0.14: tidier menus and less clutter
+## DocuA11y 1.0.15
 
-- **Menu bar sorted properly:** File (Open, Export, Settings, Exit), Edit (Undo, Redo, Cut, Copy, Paste, Delete block), View (Page or Word view, zoom, pages, Customize layout, interface size, full screen), Tools (Auto tag, Auto order, OCR, Verify text, Link notes, Cross-references, Form fields, Fix capitals) and Help (manual, shortcuts, tour, Report a problem, updates, About).
-- **Plain file-type tags** on the start screen: PDF, PPTX, PNG, JPG, TIFF, GIF, BMP, WebP.
-- **Less text everywhere:** long explanations in the side panel and windows are trimmed to what you need. The user manual still explains everything.
+- The app is now simply called **DocuA11y** everywhere: the window title, header and splash screen no longer say "accessibility converter".
+- Exported tagged PDFs list DocuA11y as the program that made them.
