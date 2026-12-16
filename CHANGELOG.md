@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.13 (2026-12-16)
+- Report a problem (Help menu): email, summary, details, up to 5 screenshots (file, paste or window capture), app version and optional technical details, sent as a ticket to the private support list. Save-as-file fallback.
+
 ## 1.0.12 (2026-12-16)
 - Custom layouts: ready-made layouts, move/hide toolbar buttons, side panel left or right with adjustable width, reorder panel sections, toolbar top or bottom, icons-only, slim title bar, compact spacing, save and share layouts as files.
 

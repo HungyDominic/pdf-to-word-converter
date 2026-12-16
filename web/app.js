@@ -4158,10 +4158,11 @@ function toast(msg, kind = '', action){
   return n;
 }
 // something going wrong is said in plain words, with the details ready to copy
-let lastErrAt = 0;
+let lastErrAt = 0; const errLog = [];
 function friendlyError(e){
   const m = String(e && (e.message || e.reason?.message || e.reason) || e || '');
   if (!m || /ResizeObserver|RenderingCancelled|cancelled|AbortError|Script error/i.test(m)) return;
+  errLog.push(new Date().toLocaleTimeString() + ' ' + m.slice(0, 200)); if (errLog.length > 5) errLog.shift();
   if (Date.now() - lastErrAt < 5000) return; lastErrAt = Date.now();
   say('Something went wrong with that step. Your work is saved. You can try again.');
   toast('Something went wrong with that step. Your work is saved, so you can try again.', 'err', {label: 'Copy details', run: () => navigator.clipboard?.writeText(m + '\n' + (e?.error?.stack || e?.reason?.stack || '')).catch(() => {})});
@@ -4822,4 +4823,97 @@ window.openLayout = () => openSettings('layout'); window.__lay = () => LAY;
   g.addEventListener('keydown', e => { const grow = LAY.side === 'left' ? 'ArrowRight' : 'ArrowLeft', shrink = LAY.side === 'left' ? 'ArrowLeft' : 'ArrowRight', st = e.shiftKey ? 60 : 20;
     let w = e.key === grow ? LAY.sideW + st : e.key === shrink ? LAY.sideW - st : e.key === 'Home' ? 280 : e.key === 'End' ? 640 : null; if (w === null) return; e.preventDefault(); set(w); layApply(LAY); });
 })();
+
+
+/* Report a problem: email, summary, what happened, screenshots, app version and technical details become a ticket in the private support list.
+   The address below is the relay (a small Cloudflare Worker) that holds the GitHub key; the app never has the key. */
+const REPORT_URL = (/[?&]debug\b/.test(location.search) && window.__REPORT_URL) || 'https://docua11y-reports.hungrydominic.workers.dev/';
+const REP_MAX = 5, REP_MAXB = 3.5 * 1024 * 1024;
+let repPics = [];
+const appVersion = () => (desk && desk.app && desk.app.version) || (window.__desktopApp ? 'desktop' : 'web');
+function repTech(){
+  const ua = navigator.userAgent, win = (ua.match(/Windows NT [\d.]+/) || [''])[0], L = window.__lay ? window.__lay() : null;
+  const doc = state.doc ? `${state.pages[0] && state.pages[0].slide ? 'PowerPoint' : 'PDF or pictures'}, ${state.pages.length} pages, on page ${state.cur + 1}, ${state.pages.reduce((n, p) => n + (p.regions ? p.regions.length : 0), 0)} blocks` : 'No file open';
+  return [`App version: ${appVersion()}`, `System: ${(desk && desk.os && desk.os.release) || win || navigator.platform}`, `Screen: ${screen.width}x${screen.height}, window ${innerWidth}x${innerHeight}, zoom ${devicePixelRatio}`,
+    `Theme: ${document.documentElement.dataset.theme || 'auto'}, layout: ${L ? `${L.side} panel, toolbar ${L.bar}, ${L.labels}` : 'standard'}`, `Document: ${doc}`, `View: ${state.view || 'page'}, tool: ${state.mode || 'select'}`,
+    `Recent errors: ${errLog.length ? '\n  ' + errLog.join('\n  ') : 'none'}`].join('\n');
+}
+function repRenderPics(){
+  $('#repPics').innerHTML = repPics.length ? repPics.map((p, i) => `<li><img src="${p.url}" alt="Screenshot ${i + 1}: ${esc(p.name)}"><button type="button" class="ghost" data-repdel="${i}" aria-label="Remove screenshot ${i + 1}">×</button></li>`).join('')
+    : '<li class="none">No pictures yet.</li>';
+  $('#repAdd').disabled = repPics.length >= REP_MAX; $('#repShot').disabled = repPics.length >= REP_MAX;
+}
+// big pictures are made smaller (longest side 2200 px) so reports stay quick to send
+async function repAddBlob(blob, name){
+  if (repPics.length >= REP_MAX) { repMsg(`You can add up to ${REP_MAX} pictures.`); return; }
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(blob.type)) { repMsg('That file is not a PNG, JPEG, WebP or GIF picture.'); return; }
+  let out = blob;
+  try {
+    const bmp = await createImageBitmap(blob), k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
+    if (k < 1 || blob.size > REP_MAXB) {
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      out = await new Promise(r => c.toBlob(r, 'image/png'));
+      if (out.size > REP_MAXB) out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    }
+  } catch { repMsg('That picture could not be read.'); return; }
+  if (out.size > REP_MAXB) { repMsg('That picture is too big, even after making it smaller.'); return; }
+  repPics.push({blob: out, name: (name || 'screenshot').slice(0, 80), url: URL.createObjectURL(out)}); repRenderPics(); repMsg('');
+  say(`Picture added. ${repPics.length} of ${REP_MAX}.`);
+}
+function repMsg(t){ const m = $('#repMsg'); m.textContent = t || ''; m.hidden = !t; }
+function openReport(){
+  const d = $('#repDlg'); $('#repMain').hidden = false; $('#repDone').hidden = true; $('#repBtns').hidden = false; $('#repSend').hidden = false; $('#repSave').hidden = false; $('#repCancel').textContent = 'Cancel';
+  try { if (!$('#repEmail').value) $('#repEmail').value = localStorage.getItem('pdf2word:repEmail') || ''; } catch {}
+  $('#repShot').hidden = !(desk && desk.captureWindow);
+  $('#repTechText').textContent = repTech(); repRenderPics(); repMsg(''); ['Email', 'Title', 'Text'].forEach(k => { $('#rep' + k + 'Err').hidden = true; $('#rep' + k).removeAttribute('aria-invalid'); });
+  if (!d.open) d.showModal(); ($('#repEmail').value ? $('#repTitle') : $('#repEmail')).focus();
+}
+window.openReport = openReport;
+$('#reportBtn').onclick = openReport;
+$('#repCancel').onclick = () => $('#repDlg').close();
+for (const k of ['Email', 'Title', 'Text']) $('#rep' + k).addEventListener('input', () => { if ($('#rep' + k).getAttribute('aria-invalid')) { $('#rep' + k).removeAttribute('aria-invalid'); $('#rep' + k + 'Err').hidden = true; } });
+$('#repAdd').onclick = () => $('#repFile').click();
+$('#repFile').onchange = async e => { for (const f of [...e.target.files]) await repAddBlob(f, f.name); e.target.value = ''; };
+$('#repPics').addEventListener('click', e => { const b = e.target.closest('[data-repdel]'); if (!b) return; const i = +b.dataset.repdel; URL.revokeObjectURL(repPics[i].url); repPics.splice(i, 1); repRenderPics(); say('Picture removed.'); (document.querySelector('#repPics button') || $('#repAdd')).focus(); });
+$('#repDlg').addEventListener('paste', async e => { const items = [...(e.clipboardData && e.clipboardData.items || [])].filter(i => i.kind === 'file' && /^image\//.test(i.type)); if (!items.length) return; e.preventDefault(); for (const it of items) await repAddBlob(it.getAsFile(), 'pasted picture'); });
+$('#repShot').onclick = async () => { const d = $('#repDlg'); d.close(); await new Promise(r => setTimeout(r, 350));
+  try { const png = await desk.captureWindow(); d.showModal(); await repAddBlob(new Blob([png], {type: 'image/png'}), 'app window'); } catch (err) { d.showModal(); repMsg('The app window could not be captured: ' + (err && err.message || err)); }
+  $('#repShot').focus(); };
+function repCheck(){
+  const bad = [], set = (k, msg) => { const el = $('#rep' + k), er = $('#rep' + k + 'Err'); er.textContent = msg || ''; er.hidden = !msg; if (msg) { el.setAttribute('aria-invalid', 'true'); bad.push(el); } else el.removeAttribute('aria-invalid'); };
+  const em = $('#repEmail').value.trim();
+  set('Email', !em ? 'Type your email so we can reply.' : /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/.test(em) ? '' : 'That email address looks incomplete, like name@example.com.');
+  set('Title', $('#repTitle').value.trim().length < 3 ? 'Add a short summary.' : '');
+  set('Text', $('#repText').value.trim().length < 5 ? 'Say what happened.' : '');
+  if (bad.length) { bad[0].focus(); say('Please fix the marked boxes.'); }
+  return !bad.length;
+}
+const b64 = async blob => { const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function repPayload(){ return {kind: (document.querySelector('[name=repKind]:checked') || {}).value || 'bug', email: $('#repEmail').value.trim(), title: $('#repTitle').value.trim(), text: $('#repText').value.trim(),
+  version: appVersion(), details: $('#repTech').checked ? repTech() : '', website: $('#repHp').value,
+  screenshots: await Promise.all(repPics.map(async p => ({name: p.name, type: p.blob.type, data: await b64(p.blob)})))}; }
+function repDone(html){ $('#repMain').hidden = true; $('#repDone').innerHTML = html; $('#repDone').hidden = false; $('#repSend').hidden = true; $('#repSave').hidden = true; $('#repCancel').textContent = 'Close'; repMsg(''); $('#repCancel').focus(); }
+function repReset(){ $('#repTitle').value = ''; $('#repText').value = ''; repPics.forEach(p => URL.revokeObjectURL(p.url)); repPics = []; }
+$('#repForm').onsubmit = async e => { e.preventDefault(); if (!repCheck()) return;
+  try { localStorage.setItem('pdf2word:repEmail', $('#repEmail').value.trim()); } catch {}
+  if (!REPORT_URL) { repMsg('Sending reports straight from the app isn\'t switched on yet. Use "Save as a file instead" and email the file.'); return; }
+  const btn = $('#repSend'); btn.disabled = true; const old = btn.innerHTML; btn.textContent = 'Sending…'; say('Sending your report.');
+  try {
+    const r = await fetch(REPORT_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(await repPayload())});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || 'The report service answered ' + r.status + '.');
+    repReset(); repDone(`<b>Thank you! Your report was sent.</b>It's ticket number ${+j.number || '(new)'}. We'll reply to ${esc($('#repEmail').value.trim())}.`); say('Report sent. Ticket ' + (j.number || '') + '.');
+  } catch (err) {
+    const m = String(err && err.message || err);
+    repMsg((/Failed to fetch|NetworkError|Load failed/i.test(m) ? 'The report could not be sent. Check the internet connection.' : m) + ' Nothing was lost: try again, or use "Save as a file instead".');
+  } finally { btn.disabled = false; btn.innerHTML = old; }
+};
+// offline or not set up: everything in one file (pictures included) that can be emailed and loaded later
+$('#repSave').onclick = async () => { if (!repCheck()) return;
+  const p = await repPayload(), name = 'DocuA11y report ' + new Date().toISOString().slice(0, 10) + '.docua11y-report.json';
+  const blob = new Blob([JSON.stringify({app: 'DocuA11y', kind: 'report', v: 1, ...p}, null, 1)], {type: 'application/json'});
+  try { if (dl) await dl.save({filename: name, data: blob}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    repDone(`<b>Report saved as a file.</b>"${esc(name)}" is in your downloads. Email it to the person who gave you DocuA11y, and it can be added to the ticket list.`); }
+  catch (err) { repMsg('The file could not be saved: ' + (err && err.message || err)); } };
+
 }
