@@ -1158,7 +1158,7 @@ async function drawLyImage(r){
   const page = await state.doc.getPage(pg.n + 1);
   const scale = Math.min(4, Math.max(2, 1600 / box.w));
   const vp = page.getViewport({scale, offsetX: -box.x * scale, offsetY: -box.y * scale});
-  const c = $('#lyCanvas'); c.width = Math.round(box.w * scale); c.height = Math.round(box.h * scale);
+  const c = $('#lyCanvas'); c.width = Math.round(box.w * scale); c.height = Math.round(box.h * scale); $('#lyBox').style.setProperty('--ar', (box.w / box.h).toFixed(4)); // lets the picture shrink to fit the window's height
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
   $('#lySvg').setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
   drawLy();
@@ -3974,11 +3974,11 @@ function wireIMath(r){
 /* ---------- shortcut list, Settings (change shortcuts) and the user manual ---------- */
 function renderKeysList(){
   const groups = [...new Set(KEYACTS.map(a => a.g))];
-  $('#keysList').innerHTML = groups.map(g => `<tr><th colspan="2">${esc(g)}</th></tr>` + KEYACTS.filter(a => a.g === g && keymap[a.id]).map(a =>
-    `<tr><td><kbd>${esc(keyLabel(keymap[a.id]))}</kbd></td><td>${esc(a.label)}</td></tr>`).join('')).join('');
+  $('#keysList').innerHTML = groups.map(g => `<section><table><tbody><tr><th colspan="2" scope="colgroup">${esc(g)}</th></tr>` + KEYACTS.filter(a => a.g === g && keymap[a.id]).map(a =>
+    `<tr><td><kbd>${esc(keyLabel(keymap[a.id]))}</kbd></td><td>${esc(a.label)}</td></tr>`).join('') + '</tbody></table></section>').join('');
 }
 function showKeys(){ renderKeysList(); if (!$('#keysDlg').open) $('#keysDlg').showModal(); }
-$('#keysEdit').onclick = () => { $('#keysDlg').close(); openSettings(); };
+$('#keysEdit').onclick = () => { $('#keysDlg').close(); openSettings('keys'); };
 
 let keyCapture = null; // the action waiting for a key
 let draft = null;       // the shortcut being built: {id, mods: Set, main}
@@ -3987,7 +3987,14 @@ const draftCombo = d => { if (!d || !d.main) return '';
   const named = d.main.length > 1, letter = /^[A-Z]$/.test(d.main), hasCA = d.mods.has('Ctrl') || d.mods.has('Alt');
   return [...MODORDER.filter(m => d.mods.has(m) && (m !== 'Shift' || named || letter || hasCA)), d.main].join('+'); };
 const chip = (k, i) => `<span class="kbchip"><kbd>${esc(keyLabel(k))}</kbd><button type="button" class="kbx" data-kbdrop="${esc(k)}" aria-label="Remove ${esc(keyLabel(k))}">×</button></span>`;
-function openSettings(){ keyCapture = null; draft = null; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); $('#setFind').focus(); }
+function openSettings(tab){ keyCapture = null; draft = null; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); setTab(tab === 'keys' ? 'keys' : 'gen', true); }
+// Settings has two pages, General and Keyboard shortcuts, so each fits the window without scrolling
+function setTab(t, focus){ const k = t === 'keys';
+  $('#setTabGen').setAttribute('aria-selected', !k); $('#setTabKeys').setAttribute('aria-selected', k); $('#setTabGen').tabIndex = k ? -1 : 0; $('#setTabKeys').tabIndex = k ? 0 : -1;
+  $('#setPanGen').hidden = k; $('#setPanKeys').hidden = !k; $('#setResetAll').hidden = !k;
+  if (focus) (k ? $('#setFind') : $('#setTabGen')).focus(); }
+$('#setTabGen').onclick = () => setTab('gen'); $('#setTabKeys').onclick = () => setTab('keys', true);
+$('.settabs').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const k = $('#setTabKeys').getAttribute('aria-selected') !== 'true'; setTab(k ? 'keys' : 'gen'); (k ? $('#setTabKeys') : $('#setTabGen')).focus(); } });
 function draftHtml(a){
   const keys = [...MODORDER.filter(m => draft.mods.has(m)), ...(draft.main ? [draft.main] : [])];
   return `<div class="kbdraft">${keys.map(chip).join('<span class="kbplus">+</span>')}

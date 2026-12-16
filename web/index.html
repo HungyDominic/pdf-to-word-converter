@@ -683,6 +683,66 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
 .formTbl tr.off{opacity:.55}
 .hint.bad{color:light-dark(#b3261e,#ff8a80)}
 .fpos summary{cursor:pointer;font-weight:600;margin:6px 0}
+
+/* windows fit the screen: no scrolling inside them (Dom, 2026-12-16) */
+dialog .chk{min-height:32px}
+#exportDlg{width:min(1180px,96vw);max-width:96vw}
+#exportForm{gap:12px}
+.exCols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 22px;align-items:start}
+.exCol{display:flex;flex-direction:column;gap:12px;min-width:0}
+#exportDlg fieldset .chk{min-height:30px}
+#exportDlg .card{padding:10px 12px}
+@media(max-width:820px){.exCols{grid-template-columns:1fr}}
+#keysDlg{width:min(1240px,96vw);max-width:96vw}
+.keycols{columns:3 300px;column-gap:28px}
+.keycols section{break-inside:avoid;margin:0 0 6px}
+#keysDlg table{font-size:14px}
+#keysDlg td{padding:4px 6px}
+#keysDlg th{padding:10px 6px 3px}
+#keysDlg td:first-child{white-space:normal}
+#keysDlg td.note{white-space:normal}
+#setDlg{width:min(1240px,96vw);max-width:96vw}
+.sethd{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px}
+.sethd h2{margin:0;border:0;padding:0}
+.settabs{display:flex;gap:4px;background:light-dark(#eef1f6,#1b2130);padding:4px;border-radius:10px}
+.settabs button{min-height:34px;padding:4px 14px;border:0;border-radius:7px;background:none;color:inherit;font-weight:600}
+.settabs button[aria-selected="true"]{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.setgen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px}
+@media(max-width:820px){.setgen{grid-template-columns:1fr}}
+#setKeys{max-height:none;overflow:visible;padding-right:0;columns:3 290px;column-gap:24px}
+#setKeys h3{break-after:avoid;margin:8px 0 4px}
+#setKeys li{break-inside:avoid}
+#setKeys .kblist{border:0;border-radius:0;overflow:visible}
+#setKeys .kblist li{padding:3px 4px;min-height:0;border-top:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+#setKeys .kblist li.wait{display:flex;flex-wrap:wrap}
+#setKeys .kbmore{display:flex;gap:2px}
+#setKeys .kbmore button{min-height:28px;padding:0 8px}
+#setKeys .kbname{font-size:14px}
+#manDlg .mantoc{flex-basis:380px}
+#manDlg .mantoc ol{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
+#manDlg .mantoc li a{padding:4px 8px;font-size:13px}
+.ocrMain{overflow:hidden;gap:10px}
+.ocrPics{flex:0 1 auto;min-height:0;align-items:center}
+.ocrPics>div{min-height:0;max-height:100%}
+.ocrPics canvas{width:auto;height:auto;max-width:100%;max-height:min(34vh,300px);object-fit:contain}
+table.ed textarea{padding:14px 6px 3px;font-size:14px;min-height:38px}
+table.ed .tg{top:1px;font-size:10px}
+table.ed .hd{min-height:26px}
+#tblDlg .edpane+.edpane{gap:8px}
+#edGrid{flex:1 1 0;min-height:110px}
+#liItems{flex:1 1 0;min-height:90px;overflow:auto}
+#listDlg .edpane{gap:8px}
+.lvls{grid-template-columns:auto 1fr auto 1fr}
+#formDlg .formWrap{max-height:max(150px,calc(100dvh - 420px))}
+#exportDlg .in{padding:18px 22px}
+#exportDlg h2{margin:0}
+.lybox{width:min(100%,calc(max(130px,100dvh - 600px) * var(--ar,3)));margin-inline:auto}
+#tblDlg .lywrap{flex:none}
+#setKeys .kbkey{min-height:30px;padding:2px 6px!important}
+#exportForm{gap:8px}
+.exCol{gap:10px}
+#tblDlg .edpane{gap:8px}
+#edDesc{min-height:46px}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 </head>
@@ -918,8 +978,6 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
         <p class="status" id="lyStatus" aria-live="polite"></p>
         <div class="row"><button type="button" id="lyAuto" class="sm">Detect lines again</button><button type="button" id="lyClear" class="sm">Remove all lines</button><button type="button" id="lyNoTitle" class="sm">No title</button></div>
       </div>
-    </section>
-    <section class="edpane" aria-label="Title, description and cells">
       <h3 class="sub">Title and description</h3>
       <div class="row" style="align-items:flex-end">
         <div style="flex:1 1 220px"><label for="edTitleTxt">Table title (own line above the table)</label><input type="text" id="edTitleTxt"></div>
@@ -927,6 +985,8 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
       </div>
       <div><label for="edDesc">Table description (Word Alt Text)</label>
         <textarea id="edDesc" rows="2" placeholder="Say what the table shows and how it is organised."></textarea></div>
+    </section>
+    <section class="edpane" aria-label="Cells">
       <h3 class="sub">Cells</h3>
       <div class="ctools">
         <div role="group" aria-label="Selected cells"><button type="button" id="edHead" class="t-ch">Column header</button><button type="button" id="edHeadR" class="t-rh">Row header</button><button type="button" id="edData">Data</button></div>
@@ -1142,8 +1202,8 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
 <dialog id="keysDlg" aria-labelledby="keysT">
   <div class="in">
     <h2 id="keysT">Keyboard shortcuts</h2>
-    <table><tbody id="keysList"></tbody><tbody>
-      <tr><th colspan="2">Keys that always work this way</th></tr>
+    <div class="keycols"><div id="keysList"></div><section><table><tbody>
+      <tr><th colspan="2" scope="colgroup">Keys that always work this way</th></tr>
       <tr><td><kbd>Esc</kbd></td><td>Back to the Select tool, or close a window</td></tr>
       <tr><td><kbd>Ctrl + Shift + Z</kbd></td><td>Redo</td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>Delete the selected block</td></tr>
@@ -1151,7 +1211,7 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
       <tr><td><kbd>Menu</kbd> or <kbd>Shift + F10</kbd></td><td>Block options, from the reading order list</td></tr>
       <tr><td>Double-click</td><td>A table, list or math block opens its editor</td></tr>
       <tr><td colspan="2" class="note">In the table editor: Ctrl+Z, Ctrl+Y, Ctrl+S to save, 1 to 7 for the picture tools, G for the grid. In Verify text: Enter keeps or saves, Alt+Left / Alt+Right move between words.</td></tr>
-    </tbody></table>
+    </tbody></table></section></div>
     <div class="row"><button type="button" class="go" id="keysClose">Close</button><button type="button" id="keysEdit"><svg class="ic"><use href="#i-gear"/></svg>Change shortcuts</button></div>
   </div>
 </dialog>
@@ -1585,7 +1645,9 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
 
 <dialog id="setDlg" aria-labelledby="setT">
   <div class="in">
-    <h2 id="setT"><svg class="ic"><use href="#i-gear"/></svg>Settings</h2>
+    <div class="sethd"><h2 id="setT"><svg class="ic"><use href="#i-gear"/></svg>Settings</h2>
+    <div class="settabs" role="tablist" aria-label="Settings pages"><button type="button" role="tab" id="setTabGen" aria-controls="setPanGen" aria-selected="true">General</button><button type="button" role="tab" id="setTabKeys" aria-controls="setPanKeys" aria-selected="false" tabindex="-1">Keyboard shortcuts</button></div></div>
+    <div id="setPanGen" role="tabpanel" aria-labelledby="setTabGen" class="setgen"><div>
     <h3 class="sethead">Appearance</h3>
     <div class="themepick" role="radiogroup" aria-label="Colour mode">
       <label><input type="radio" name="theme" value="auto"><span class="sw a" aria-hidden="true"></span><span id="themeAutoTxt">Match my computer</span></label>
@@ -1600,6 +1662,7 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
       <label for="setMotion">Animations</label>
       <select id="setMotion"><option value="auto">Match my computer</option><option value="reduce">Reduce motion</option><option value="full">Show animations</option></select>
     </div>
+    </div><div>
     <h3 class="sethead">Exporting</h3>
     <div class="setgrid">
       <label for="setExDefault">Export opens with</label>
@@ -1610,12 +1673,14 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
     <p class="hint deskOnly">The folder is made if it isn't there. Existing files are never replaced.</p>
     <h3 class="sethead">Start screen</h3>
     <label class="chk"><input type="checkbox" id="setRecent" checked> Show recent files</label>
-    <h3 class="sethead">Keyboard shortcuts</h3>
-    <p class="hint">Click a shortcut, then press the new key. Keys without Ctrl or Alt don't work while you type in a box.</p>
+    </div></div>
+    <div id="setPanKeys" role="tabpanel" aria-labelledby="setTabKeys" hidden>
+    <p class="hint" style="margin:0 0 8px">Click a shortcut, then press the new key. Keys without Ctrl or Alt don't work while you type in a box.</p>
     <label class="setfind"><span class="sr">Find an action</span><input type="search" id="setFind" placeholder="Find an action, like zoom or export" autocomplete="off"></label>
     <p id="setMsg" class="setmsg" role="status" aria-live="polite" hidden></p>
     <div id="setKeys"></div>
-    <div class="row"><button type="button" class="go" id="setClose">Done</button><button type="button" id="setResetAll">Reset all shortcuts</button></div>
+    </div>
+    <div class="row"><button type="button" class="go" id="setClose">Done</button><button type="button" id="setResetAll" hidden>Reset all shortcuts</button></div>
   </div>
 </dialog>
 
@@ -1623,6 +1688,7 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
 <dialog id="exportDlg" aria-labelledby="exTitle">
   <form class="in" id="exportForm" method="dialog">
     <h2 id="exTitle">Export</h2>
+    <div class="exCols"><div class="exCol">
     <div class="card" id="exTypeBox" style="display:flex;flex-direction:column;gap:6px">
       <label for="exType">Export as</label>
       <select id="exType">
@@ -1650,8 +1716,9 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
         <span class="hint" id="rgHint">PDF page numbers (the page box in the toolbar), not print numbers. Separate with commas; use a dash for a range.</span>
       </div>
     </fieldset>
+    </div><div class="exCol">
     <div class="card pdfOnly" style="display:flex;flex-direction:column;gap:6px">
-      <p style="margin:0">The PDF keeps its exact look. Tags come from your blocks: their reading order, headings, paragraphs, lists, tables (with header cells and scope), and images with alt text. Anything outside a block, and blocks set to leave out or decorative, become background (artifacts) that screen readers skip. Any tags already in the PDF are replaced.</p>
+      <p class="hint" style="margin:0">The PDF keeps its exact look. Tags come from your blocks: their reading order, headings, paragraphs, lists, tables (with header cells and scope), and images with alt text. Anything outside a block, and blocks set to leave out or decorative, become background (artifacts) that screen readers skip. Any tags already in the PDF are replaced.</p>
       <label class="chk"><input type="checkbox" id="pdfMarks" checked> Add bookmarks from the headings</label>
       <label class="chk"><input type="checkbox" id="pdfFonts" checked> Embed fonts the PDF uses but does not carry (PDF/UA needs every font inside the file)</label>
       <div class="row" style="align-items:center"><button type="button" id="pdfFontPick" class="sm">Add font files…</button><span class="hint" id="pdfFontHint"></span></div>
@@ -1687,6 +1754,7 @@ dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
       <button type="submit" class="go" id="doExport">Create Word file</button>
       <button type="button" id="exCancel">Cancel</button>
     </div>
+    </div></div>
   </form>
 </dialog>
 
