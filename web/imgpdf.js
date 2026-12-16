@@ -68,7 +68,7 @@ function writePdf(pics, title){
     obj(pid + 1, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
     obj(pid + 2, [`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /${p.comps === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`, p.jpeg, '\nendstream']);
   });
-  const infoId = first + n * 3; obj(infoId, `<< /Title (${esc(title)}) /Producer (PDF to Word accessibility converter) >>`);
+  const infoId = first + n * 3; obj(infoId, `<< /Title (${esc(title)}) /Producer (DocuA11y) >>`);
   const xref = pos, size = infoId + 1;
   add(`xref\n0 ${size}\n0000000000 65535 f \n` + Array.from({length: size - 1}, (_, i) => String(offs[i + 1]).padStart(10, '0') + ' 00000 n \n').join(''));
   add(`trailer\n<< /Size ${size} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);

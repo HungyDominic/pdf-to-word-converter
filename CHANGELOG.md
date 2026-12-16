@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.15 (2026-12-16)
+- Name shown as just DocuA11y (title, header, splash, PDF Producer).
+
 ## 1.0.14 (2026-12-16)
 - Menu bar reorganised into File, Edit, View, Tools and Help. Start screen shows plain file-type tags. Explanatory text trimmed across the side panel and windows.
 
