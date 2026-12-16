@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.9
+- Recent files, Ready to export checklist, welcome tour, more settings (text size, animations, export defaults), Saved indicator, progress bars and messages, new header logo and splash, window size remembered, open PowerPoint and pictures from Windows.
+
 ## 1.0.8
 - New DocuA11y icon.
 

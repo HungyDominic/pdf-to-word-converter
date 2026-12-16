@@ -34,6 +34,7 @@ $('#openBtn').onclick = $('#dropOpen').onclick = () => fileIn.click();
 fileIn.onchange = () => { const fs = [...fileIn.files]; if (fs.length) openFiles(fs); fileIn.value=''; };
 // picture files become a scanned PDF first (one page per picture); several pictures chosen together make one document
 function openFiles(fs){
+  state.srcPath = fs.length === 1 && desk && desk.pathFor ? desk.pathFor(fs[0]) : '';
   const pics = fs.filter(f => ImgPDF.isImage(f.name, f.type));
   if (pics.length && pics.length === fs.length) return loadImages(pics);
   const f = fs.find(f => /pdf$/i.test(f.type) || /\.(pdf|pptx?)$/i.test(f.name)) || (pics.length ? null : fs[0]);
@@ -44,11 +45,11 @@ async function loadImages(fs){
   try { const r = await ImgPDF.make(fs, setLoad); await loadBuffer(r.bytes.buffer, r.name, true); }
   catch (e) { console.error(e); setLoad('This picture could not be opened. It may be damaged, or in a kind of picture file the browser cannot read. PNG, JPEG, GIF, WebP, BMP and TIFF files work.'); }
 }
-$('#sampleBtn').onclick = async () => {
+$('#sampleBtn').onclick = async () => { state.srcPath = '';
   try { const r = await fetch('sample.pdf'); if(!r.ok) throw 0; loadBuffer(await r.arrayBuffer(), 'Sample report.pdf'); }
   catch { setLoad('The sample could not be loaded here. Choose your own PDF instead.'); }
 };
-$('#sampleDeckBtn').onclick = async () => {
+$('#sampleDeckBtn').onclick = async () => { state.srcPath = '';
   try { const r = await fetch('sample-pptx.txt'); if(!r.ok) throw 0; // the sample deck, stored as base64 text
     const b = atob((await r.text()).trim()), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
     loadBuffer(u.buffer, 'Sample slides.pptx'); }
@@ -63,12 +64,16 @@ addEventListener('drop', e => {
   const fs = [...(e.dataTransfer?.files||[])], ok = fs.filter(f => /pdf$/i.test(f.type) || /\.(pdf|pptx?)$/i.test(f.name) || ImgPDF.isImage(f.name, f.type));
   if (ok.length) openFiles(ok); else setLoad('That file is not a PDF, a PowerPoint (.pptx) file or a picture. Older .ppt files need saving as .pptx in PowerPoint first.');
 });
-function setLoad(t){ $('#loadStatus').textContent = t; }
+function setLoad(t, frac){ $('#loadStatus').textContent = t;
+  const bar = $('#loadBar'); if (!bar) return; bar.hidden = !t || /could not|not a PDF|older \.ppt|damaged|password/i.test(t);
+  bar.classList.toggle('ind', frac == null); $('#loadFill').style.width = frac == null ? '' : Math.round(frac * 100) + '%'; }
 async function loadFile(f){ loadBuffer(await f.arrayBuffer(), f.name); }
 
 async function loadBuffer(buf, name, fromPics = false){
   $('#drop').hidden = false; $('#pageArea').hidden = true;
   setLoad('Opening ' + name + '…');
+  // pdf.js takes the bytes away, so Recent files keeps its own copy (a browser only; the installed app reopens from disk)
+  const size0 = buf.byteLength, copy0 = !state.srcPath && size0 <= 60e6 && !/^Sample (report|slides)/.test(name) ? buf.slice(0) : null;
   try {
     const head = new Uint8Array(buf.slice(0, 4)), isZip = head[0] === 0x50 && head[1] === 0x4b;
     if (/\.ppt$/i.test(name) && !isZip) throw new Error('old ppt');
@@ -85,7 +90,7 @@ async function loadBuffer(buf, name, fromPics = false){
       if (!title.trim() && t) title = t.paras.map(p => p.text).join(' ');
       state.pages = doc.pages;
     } else for (let i = 0; i < doc.numPages; i++) {
-      setLoad(`Reading page ${i+1} of ${doc.numPages}…`);
+      setLoad(`Reading page ${i+1} of ${doc.numPages}…`, i / doc.numPages);
       state.pages.push(await parsePage(i));
     }
     state.title = title.trim() || name.replace(/ and \d+ more$/, '').replace(/\.(pdf|pptx|png|jpe?g|jfif|gif|webp|bmp|tiff?)$/i, '');
@@ -102,7 +107,10 @@ async function loadBuffer(buf, name, fromPics = false){
     if (fromPics) say(`Opened as ${state.pages.length} scanned page${state.pages.length > 1 ? 's' : ''}. Use Read text (OCR) to turn the picture into text.`);
     offerRestore('pdf2word:' + name + ':' + buf.byteLength);
     ocrRestore('pdf2word:' + name + ':' + buf.byteLength);
-    showPage(0);
+    await showPage(0);
+    saveMark(false);
+    recentAdd(name, size0, copy0, state.srcPath || '', 'pdf2word:' + name + ':' + buf.byteLength).catch(e => console.warn('recent', e));
+    if (!tourDone() && (!/[?&]debug/.test(location.search) || /[?&]tour/.test(location.search))) setTimeout(() => startTour(), 700); // tests use ?debug and skip the tour
   } catch (err) {
     console.error(err);
     setLoad(/\.pptx?$/i.test(name) ? (err && err.message === 'old ppt' ? 'This is an older .ppt file. Open it in PowerPoint and use Save As, PowerPoint Presentation (.pptx), then drop the .pptx here.'
@@ -953,7 +961,7 @@ function render(){
   }).join('') + refMarks(pg) + ocrMarks(pg) + '<rect class="draft" id="draft" x="0" y="0" width="0" height="0" visibility="hidden"></rect><g id="cutDraft"></g>';
   drawCut();
   renderBanner(); renderWarn(); renderList(nums); renderDetail();
-  scheduleSave(); wvSoon();
+  scheduleSave(); wvSoon(); readySoon();
 }
 
 function renderBanner(){
@@ -1112,7 +1120,8 @@ function deleteRegion(id){
   commit('Deleted a block'); pg.regions = pg.regions.filter(r => r.id !== id); if (state.sel === id) state.sel = null; render();
   say('Block deleted. Press Undo to bring it back.');
 }
-function say(t){ const l = $('#live'); l.textContent = ''; setTimeout(() => l.textContent = t, 30); }
+function say(t){ const l = $('#live'); l.textContent = ''; setTimeout(() => l.textContent = t, 30); if (typeof toast === 'function' && !QUIETSAY.test(t)) toast(t); }
+const QUIETSAY = /^(Page|Slide|PDF page) \d+|^(Word|Page) view|^Restore|^Opened as|^Press |^Selected |^Dragging|^Something went wrong|^Text size|^Animations/;
 
 /* ---------- table editor ---------- */
 const tdlg = $('#tblDlg'); let ed = null;
@@ -2582,11 +2591,11 @@ $('#keysClose').onclick = () => $('#keysDlg').close();
 
 /* ---------- remember work on each PDF in this browser ---------- */
 let saveKey = null, saveT = null;
-function scheduleSave(){ if (!saveKey) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 800); }
+function scheduleSave(){ if (!saveKey) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 800); saveMark(true); }
 function saveNow(){
   if (!saveKey) return;
-  try { localStorage.setItem(saveKey, JSON.stringify({v: 1, at: Date.now(), n: state.pages.length, regions: state.pages.map(p => p.regions), pn, title: state.title, lang: state.lang})); }
-  catch { /* storage full or blocked: work still continues, it just is not remembered */ }
+  try { localStorage.setItem(saveKey, JSON.stringify({v: 1, at: Date.now(), n: state.pages.length, regions: state.pages.map(p => p.regions), pn, title: state.title, lang: state.lang})); saveMark(false); }
+  catch { saveMark(null); /* storage full or blocked: work still continues, it just is not remembered */ }
 }
 function offerRestore(key){
   saveKey = null; let saved = null;
@@ -2675,7 +2684,7 @@ $('#pnAdd').onclick = () => { const l = pn.segs[pn.segs.length - 1]; pn.segs.pus
 
 /* ---------- export ---------- */
 const dlg = $('#exportDlg');
-$('#exportBtn').onclick = () => { let m = 'word'; try { m = localStorage.getItem('pdf2word:exType') || 'word'; } catch {} openExport(m); };
+$('#exportBtn').onclick = () => { let m = 'word'; try { const d = localStorage.getItem('pdf2word:exDefault') || 'last'; m = d === 'last' ? localStorage.getItem('pdf2word:exType') || 'word' : d; } catch {} openExport(m); };
 $('#exType').addEventListener('change', () => { const m = $('#exType').value; try { localStorage.setItem('pdf2word:exType', m); } catch {} openExport(m); });
 function openExport(mode){
   if (mode === 'pdf' && state.slides) mode = 'word';
@@ -2762,7 +2771,7 @@ let desk = null;
 (async () => {
   try {
     const d = window.claude && claude.use ? await claude.use('desktop') : null;
-    if (d && d.Menu && d.app) { desk = d; d.app.dock.setIcon(drawIcon()).catch(() => {}); }
+    if (d && d.Menu && d.app) { desk = d; document.documentElement.classList.add('desk'); logoIcon().then(u => d.app.dock.setIcon(u)).catch(() => d.app.dock.setIcon(drawIcon()).catch(() => {})); recentShow(); }
   } catch {}
 })();
 function drawIcon(){
@@ -3946,7 +3955,7 @@ const draftCombo = d => { if (!d || !d.main) return '';
   const named = d.main.length > 1, letter = /^[A-Z]$/.test(d.main), hasCA = d.mods.has('Ctrl') || d.mods.has('Alt');
   return [...MODORDER.filter(m => d.mods.has(m) && (m !== 'Shift' || named || letter || hasCA)), d.main].join('+'); };
 const chip = (k, i) => `<span class="kbchip"><kbd>${esc(keyLabel(k))}</kbd><button type="button" class="kbx" data-kbdrop="${esc(k)}" aria-label="Remove ${esc(keyLabel(k))}">×</button></span>`;
-function openSettings(){ keyCapture = null; draft = null; renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); $('#setFind').focus(); }
+function openSettings(){ keyCapture = null; draft = null; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); $('#setFind').focus(); }
 function draftHtml(a){
   const keys = [...MODORDER.filter(m => draft.mods.has(m)), ...(draft.main ? [draft.main] : [])];
   return `<div class="kbdraft">${keys.map(chip).join('<span class="kbplus">+</span>')}
@@ -4070,4 +4079,219 @@ function setTheme(t, tell){
 { let t = 'auto'; try { t = localStorage.getItem('pdf2word:theme') || 'auto'; } catch {} setTheme(t); }
 document.querySelectorAll('input[name=theme]').forEach(i => i.addEventListener('change', () => i.checked && setTheme(i.value, true)));
 if (!window.__setNativeTheme) { $('#themeHint').textContent = 'Match my computer follows your system setting and changes with it.'; }
+
+/* ---------- polish (1.0.9): splash, logo, saved state, recent files, toasts, errors, ready checklist, tour, display settings ---------- */
+const logoIcon = () => new Promise((res, rej) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256;
+  c.getContext('2d').drawImage(im, 0, 0, 256, 256); res(c.toDataURL('image/png')); }; im.onerror = rej; im.src = 'logo-128.png'; });
+// splash: shown while the page starts, gone as soon as the fonts are in (never more than 2.5 s)
+(() => { const sp = $('#splash'); if (!sp) return; const t0 = performance.now();
+  const go = () => { if (sp.classList.contains('out')) return; setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 300); }, Math.max(0, 450 - (performance.now() - t0))); };
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(go, go); setTimeout(go, 2500); })();
+
+// "Saved" in the top bar: your blocks are kept in this browser or app as you work
+let saveMarkT = 0;
+function saveMark(busy){
+  const el = $('#saveState'); if (!el) return;
+  if (!state.doc) { el.hidden = true; return; }
+  el.hidden = false; el.classList.toggle('busy', !!busy);
+  el.lastElementChild.textContent = busy === null ? 'Not saved: storage is full' : busy ? 'Saving…' : 'Saved';
+  el.title = busy === null ? 'Your work could not be stored on this computer.' : 'Your blocks are saved on this computer as you work. Open the same file again to pick up where you left off.';
+}
+
+// short messages at the bottom of the window; screen readers hear them through the live region instead
+let toastN = 0;
+function toast(msg, kind = '', action){
+  const box = $('#toasts'); if (!box || !msg) return;
+  const t = document.createElement('div'); t.className = 'toast ' + (kind || (/^(Saved|Added|Done|Deleted|Removed|Undone|Redone|Link added|Shortcuts reset|.* is now )/i.test(msg) ? 'ok' : ''));
+  t.append(document.createTextNode(msg.length > 160 ? msg.slice(0, 157) + '…' : msg));
+  if (action) { const b = document.createElement('button'); b.type = 'button'; b.textContent = action.label; b.onclick = () => { action.run(); t.remove(); }; t.append(b); }
+  box.append(t); while (box.children.length > 3) box.firstElementChild.remove();
+  try { if (!box.matches(':popover-open')) box.showPopover(); else { box.hidePopover(); box.showPopover(); } } catch {}
+  const n = ++toastN;
+  setTimeout(() => { t.remove(); if (!box.children.length) try { box.hidePopover(); } catch {} }, kind === 'err' ? 9000 : 3200);
+  return n;
+}
+// something going wrong is said in plain words, with the details ready to copy
+let lastErrAt = 0;
+function friendlyError(e){
+  const m = String(e && (e.message || e.reason?.message || e.reason) || e || '');
+  if (!m || /ResizeObserver|RenderingCancelled|cancelled|AbortError|Script error/i.test(m)) return;
+  if (Date.now() - lastErrAt < 5000) return; lastErrAt = Date.now();
+  say('Something went wrong with that step. Your work is saved. You can try again.');
+  toast('Something went wrong with that step. Your work is saved, so you can try again.', 'err', {label: 'Copy details', run: () => navigator.clipboard?.writeText(m + '\n' + (e?.error?.stack || e?.reason?.stack || '')).catch(() => {})});
+}
+addEventListener('error', friendlyError);
+addEventListener('unhandledrejection', friendlyError);
+
+/* Recent files: the last 8 documents, with a picture of page 1. The installed app reopens them from where they are on disk;
+   a browser keeps a copy (up to 60 MB each) in this browser's storage. */
+const RDB = () => new Promise((res, rej) => { const q = indexedDB.open('docua11y-recent', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('files', {keyPath: 'id'}); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+const rtx = async (mode, fn) => { const db = await RDB(); return new Promise((res, rej) => { const tx = db.transaction('files', mode), st = tx.objectStore('files'); const r = fn(st); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }); };
+const recentOn = () => { try { return localStorage.getItem('pdf2word:recentOn') !== '0'; } catch { return true; } };
+async function recentThumb(){
+  try { const page = await state.doc.getPage(state.pages[0].n + 1), vp0 = page.getViewport({scale: 1}), sc = 220 / vp0.width, vp = page.getViewport({scale: sc});
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await page.render({canvasContext: x, viewport: vp}).promise; return c.toDataURL('image/jpeg', 0.72); } catch { return ''; }
+}
+async function recentAdd(name, size, bytes, path, workKey){
+  if (!window.indexedDB || /^Sample (report|slides)/.test(name) || (!path && !bytes)) return;
+  const id = name + ':' + size;
+  const rec = {id, name, size, pages: state.pages.length, slides: !!state.slides, at: Date.now(), path, workKey, thumb: await recentThumb(), bytes: path ? null : bytes};
+  await rtx('readwrite', st => st.put(rec));
+  const all = (await rtx('readonly', st => st.getAll())) || []; all.sort((a, b) => b.at - a.at);
+  for (const old of all.slice(8)) await rtx('readwrite', st => st.delete(old.id));
+}
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
+  return new Date(t).toLocaleDateString([], {month: 'short', day: 'numeric', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}); };
+async function recentShow(){
+  const box = $('#recent'); if (!box || !window.indexedDB) return;
+  if (!recentOn()) { box.hidden = true; return; }
+  let all = []; try { all = (await rtx('readonly', st => st.getAll())) || []; } catch {}
+  all = all.filter(r => r.path ? !!desk : !!r.bytes).sort((a, b) => b.at - a.at);
+  box.hidden = !all.length;
+  $('#recentList').innerHTML = all.map(r => {
+    let saved = false; try { const w = JSON.parse(localStorage.getItem(r.workKey || '') || 'null'); saved = !!(w && w.regions && w.regions.some(x => x.length)); } catch {}
+    const what = `${r.pages} ${r.slides ? 'slide' : 'page'}${r.pages === 1 ? '' : 's'}`;
+    return `<li><button type="button" class="rf" data-rid="${esc(r.id)}" title="${esc(r.path || r.name)}"><span class="rthumb" style="${r.thumb ? `background-image:url(${r.thumb})` : ''}"></span>
+      <span class="rmeta"><span class="rname">${esc(r.name)}</span><span class="rsub">${what} · ${esc(ago(r.at))}${saved ? ' · work saved' : ''}</span></span></button>
+      <button type="button" class="rx ghost" data-rdel="${esc(r.id)}" aria-label="Remove ${esc(r.name)} from recent files" title="Remove from the list">×</button></li>`;
+  }).join('');
+}
+$('#recentList').addEventListener('click', async e => {
+  const del = e.target.closest('[data-rdel]');
+  if (del) { await rtx('readwrite', st => st.delete(del.dataset.rdel)); recentShow(); say('Removed from recent files.'); return; }
+  const b = e.target.closest('[data-rid]'); if (!b) return;
+  const r = await rtx('readonly', st => st.get(b.dataset.rid)); if (!r) return recentShow();
+  try {
+    let bytes = r.bytes;
+    if (r.path) { if (!desk || !(await desk.fs.exists(r.path))) { setLoad(`${r.name} isn't where it was (${r.path}). It may have been moved, renamed or deleted. Open it with Choose a file instead.`); return; }
+      bytes = (await desk.fs.readFile(r.path)).buffer; }
+    state.srcPath = r.path || '';
+    loadBuffer(bytes.slice ? bytes.slice(0) : bytes, r.name, false);
+  } catch (err) { console.error(err); setLoad(`${r.name} could not be opened again. Open it with Choose a file instead.`); }
+});
+$('#recentClear').onclick = async () => { try { await rtx('readwrite', st => st.clear()); } catch {} recentShow(); say('Recent files cleared.'); };
+setTimeout(recentShow, 300);
+// files opened from Windows Explorer (double-click, Open with DocuA11y) in the installed app
+window.openPaths = async paths => {
+  for (let i = 0; i < 40 && !desk; i++) await new Promise(r => setTimeout(r, 100));
+  if (!desk) return;
+  const files = [];
+  for (const p of paths) { try { const b = await desk.fs.readFile(p); files.push(new File([b], p.split(/[\\/]/).pop())); } catch {} }
+  if (!files.length) return;
+  openFiles(files); if (files.length === 1) state.srcPath = paths[0];
+};
+window.openFileDialog = () => $('#openBtn').click();
+
+/* "Ready to export": what still needs fixing, page by page, with a button to go to each one */
+let readyT = 0, readyAll = false;
+const readySoon = () => { clearTimeout(readyT); readyT = setTimeout(readyCheck, 250); };
+function readyIssues(){
+  const out = [], P = n => (state.slides ? 'Slide ' : 'Page ') + (n + 1);
+  const hs = [];
+  state.pages.forEach((pg, i) => {
+    const live = pg.regions.filter(r => !r.skip);
+    if (pg.scanned && !pg.ocrd) out.push({sev: 'err', text: `${P(i)} is a scanned picture with no text yet. Run Read text (OCR).`, go: () => showPage(i).then(() => $('#ocrBtn').click()), btn: 'Read text'});
+    else if (!live.length) out.push({sev: 'warn', text: `${P(i)} has no blocks yet.`, go: () => showPage(i)});
+    pg.regions.forEach(r => {
+      if (r.skip) return;
+      if (r.kind === 'img' && !r.deco && !(r.alt || '').trim()) out.push({sev: 'err', text: `${P(i)}: an image has no alt text.`, go: () => jumpTo(i, r.id).then(() => $('#dAlt')?.focus())});
+      if (r.kind === 'table' && !(r.grid || []).some(row => row.some(c => c.h))) out.push({sev: 'err', text: `${P(i)}: a table has no header cells.`, go: () => jumpTo(i, r.id), btn: 'Show'});
+      else if (r.kind === 'table' && !(r.desc || '').trim()) out.push({sev: 'tip', text: `${P(i)}: a table has no description (Word's table alt text).`, go: () => jumpTo(i, r.id)});
+      if (r.kind === 'math' && !r.latex) out.push({sev: 'warn', text: `${P(i)}: a formula isn't checked yet.`, go: () => jumpTo(i, r.id)});
+      if (/^h\d$/.test(r.kind)) hs.push({lv: +r.kind[1], i, id: r.id});
+    });
+  });
+  if (state.pages.some(pg => pg.regions.some(r => !r.skip)) && !hs.length) out.push({sev: 'err', text: 'No headings yet. Screen reader users move around by headings.'});
+  if (hs.length && hs[0].lv !== 1) out.push({sev: 'warn', text: `The first heading (${P(hs[0].i).toLowerCase()}) is Heading ${hs[0].lv}, not Heading 1.`, go: () => jumpTo(hs[0].i, hs[0].id)});
+  for (let k = 1; k < hs.length; k++) if (hs[k].lv > hs[k - 1].lv + 1) { const h = hs[k]; out.push({sev: 'warn', text: `${P(h.i)}: Heading ${hs[k - 1].lv} is followed by Heading ${h.lv}, skipping a level.`, go: () => jumpTo(h.i, h.id)}); }
+  try { const n = ocrPages().reduce((a, pi) => a + ocrFlagged(state.pages[pi]).length, 0);
+    if (n) out.push({sev: 'warn', text: `${n} word${n > 1 ? 's' : ''} OCR may have misread ${n > 1 ? 'are' : 'is'} not checked.`, go: () => $('#verifyBtn').click(), btn: 'Verify'}); } catch {}
+  const rank = {err: 0, warn: 1, tip: 2}; return out.sort((a, b) => rank[a.sev] - rank[b.sev]);
+}
+function readyCheck(){
+  const card = $('#readyCard'); if (!card || !state.doc) return;
+  const all = readyIssues(), errs = all.filter(x => x.sev === 'err').length, warns = all.filter(x => x.sev === 'warn').length, tips = all.length - errs - warns;
+  const b = $('#readyBadge');
+  b.className = 'rbadge' + (errs ? '' : warns ? ' warn' : ' ok');
+  b.textContent = errs ? `${errs} to fix` : warns ? `${warns} to check` : 'Ready';
+  $('#readySum').textContent = !all.length ? 'Everything checks out. Export when you\'re ready.' :
+    [errs && `${errs} thing${errs > 1 ? 's' : ''} to fix`, warns && `${warns} to check`, tips && `${tips} suggestion${tips > 1 ? 's' : ''}`].filter(Boolean).join(', ') + '.';
+  const shown = readyAll ? all : all.slice(0, 6);
+  readyGo = shown;
+  $('#readyList').innerHTML = shown.map((x, k) => `<li><span class="dot ${x.sev === 'err' ? '' : 'd-' + x.sev}" aria-hidden="true"></span><span class="rt"><span class="sr">${x.sev === 'err' ? 'Fix: ' : x.sev === 'warn' ? 'Check: ' : 'Suggestion: '}</span>${esc(x.text)}</span>${x.go ? `<button type="button" class="ghost" data-rgo="${k}">${esc(x.btn || 'Go')}</button>` : ''}</li>`).join('');
+  $('#readyMore').hidden = all.length <= 6; $('#readyMore').textContent = readyAll ? 'Show fewer' : `Show all ${all.length}`;
+}
+let readyGo = [];
+$('#readyList').addEventListener('click', e => { const b = e.target.closest('[data-rgo]'); if (b) readyGo[+b.dataset.rgo]?.go?.(); });
+$('#readyMore').onclick = () => { readyAll = !readyAll; readyCheck(); };
+
+/* Welcome tour: a few pointers the first time a file is open; replay it from Help */
+const TOUR = [
+  {q: '#tagPage', t: 'Start with Auto tag', b: 'Auto tag finds the headings, paragraphs, lists, tables and pictures on the page. The arrow next to it can tag every page at once.'},
+  {q: '#toolbar .grp.seg:nth-of-type(2), [data-mode=select]', t: 'Fix things by hand', b: 'Select, Draw box, Cut shape and Click to order let you change blocks and the reading order yourself. Right-click a block to change its type.'},
+  {q: '#side', t: 'The side panel', b: 'Select a block to edit its type, text, alt text and language here. With nothing selected, it shows the reading order.'},
+  {q: '#readyCard', t: 'Ready to export', b: 'This list shows what still needs fixing, like missing alt text or skipped headings. Press Go to jump straight to each one.'},
+  {q: '[data-view=word]', t: 'See it as Word will', b: 'Word view shows the finished document, with style names and missing alt text marked. Press W to swap views.'},
+  {q: '#exportBtn', t: 'Export', b: 'Create the accessible Word document or tagged PDF. Your work is saved as you go, so you can stop and come back.'},
+  {q: '#helpBtn', t: 'Help is here', b: 'The user manual explains every feature. Settings let you change shortcuts, light or dark mode and text size. You can replay this tour from Help too.'},
+];
+let tourI = -1, tourBack = null;
+const tourDone = () => { try { return localStorage.getItem('pdf2word:tour') === 'done'; } catch { return true; } };
+function startTour(){
+  if (!state.doc) { say('Open a file first, then start the tour from Help.'); return; }
+  if (document.querySelector('dialog[open]')) return;
+  tourBack = document.activeElement; tourI = 0; tourShow();
+}
+function tourEnd(){
+  tourI = -1; try { localStorage.setItem('pdf2word:tour', 'done'); } catch {}
+  $('#tourDim').hidden = true; try { $('#tour').hidePopover(); } catch {}
+  removeEventListener('resize', tourShow); tourBack?.focus?.();
+}
+function tourShow(){
+  if (tourI < 0) return;
+  const st = TOUR[tourI], el = [...document.querySelectorAll(st.q)].find(x => x.offsetParent) || $('#toolbar');
+  if (el.closest('details') && !el.closest('details').open && el.id !== 'readyCard') el.closest('details').open = true;
+  el.scrollIntoView({block: 'nearest'});
+  const r = el.getBoundingClientRect(), dim = $('#tourDim'), tp = $('#tour');
+  Object.assign(dim.style, {left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: Math.min(r.height, innerHeight - 40) + 12 + 'px'}); dim.hidden = false;
+  $('#tourStep').textContent = `Tip ${tourI + 1} of ${TOUR.length}`; $('#tourT').textContent = st.t; $('#tourB').textContent = st.b;
+  $('#tourBack').hidden = tourI === 0; $('#tourNext').textContent = tourI === TOUR.length - 1 ? 'Done' : 'Next';
+  try { if (!tp.matches(':popover-open')) tp.showPopover(); } catch {}
+  const z = parseFloat(getComputedStyle(tp).zoom) || 1, w = tp.offsetWidth * z, h = tp.offsetHeight * z;
+  let x = r.left, y = r.bottom + 14;
+  if (y + h > innerHeight - 10) y = r.top - h - 14;
+  if (y < 10) { y = Math.max(10, r.top); x = r.left - w - 18; if (x < 10) x = r.right + 18; }
+  x = Math.max(10, Math.min(x, innerWidth - w - 10)); y = Math.max(10, Math.min(y, innerHeight - h - 10));
+  tp.style.left = x / z + 'px'; tp.style.top = y / z + 'px';
+  $('#tourNext').focus();
+  addEventListener('resize', tourShow);
+}
+$('#tourNext').onclick = () => { if (tourI >= TOUR.length - 1) { tourEnd(); say('Tour finished. You can replay it from Help.'); } else { tourI++; tourShow(); } };
+$('#tourBack').onclick = () => { if (tourI > 0) { tourI--; tourShow(); } };
+$('#tourSkip').onclick = () => { tourEnd(); say('Tour closed. You can replay it from Help.'); };
+$('#tour').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); tourEnd(); } else if (e.key === 'ArrowRight') $('#tourNext').click(); else if (e.key === 'ArrowLeft') $('#tourBack').click(); });
+$('#tourBtn').onclick = () => startTour();
+window.startTour = startTour;
+
+/* Settings: text size, animations, export defaults, recent files */
+function applyUi(){
+  let ui = {}; try { ui = JSON.parse(localStorage.getItem('pdf2word:ui') || '{}') || {}; } catch {}
+  const z = [0.9, 1, 1.15, 1.3].includes(+ui.size) ? +ui.size : 1;
+  document.documentElement.style.setProperty('--uiz', z);
+  document.documentElement.classList.toggle('rm', ui.motion === 'reduce');
+  document.documentElement.classList.toggle('motion', ui.motion === 'full');
+  $('#setTextSize').value = String(z); $('#setMotion').value = ui.motion || 'auto';
+  return ui;
+}
+function setUi(k, v){ let ui = {}; try { ui = JSON.parse(localStorage.getItem('pdf2word:ui') || '{}') || {}; } catch {} ui[k] = v; try { localStorage.setItem('pdf2word:ui', JSON.stringify(ui)); } catch {} applyUi(); if (state.doc) setTimeout(() => drawCanvas(), 50); }
+applyUi();
+$('#setTextSize').onchange = e => { setUi('size', +e.target.value); say('Text size: ' + e.target.selectedOptions[0].textContent + '.'); };
+$('#setMotion').onchange = e => { setUi('motion', e.target.value); say('Animations: ' + e.target.selectedOptions[0].textContent + '.'); };
+try { $('#setExDefault').value = localStorage.getItem('pdf2word:exDefault') || 'last'; $('#setRecent').checked = recentOn(); } catch {}
+$('#setExDefault').onchange = e => { try { localStorage.setItem('pdf2word:exDefault', e.target.value); } catch {} say('Export will open with ' + e.target.selectedOptions[0].textContent.toLowerCase() + '.'); };
+$('#setRecent').onchange = e => { try { localStorage.setItem('pdf2word:recentOn', e.target.checked ? '1' : '0'); } catch {} recentShow(); };
+$('#setDlg').addEventListener('toggle', e => { if (e.newState !== 'open') return; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} });
+$('#setSaveDir').onchange = e => { const v = e.target.value.trim() || '~/Downloads'; try { localStorage.setItem('pdf2word:saveDir', v); } catch {} $('#saveDir').value = v; say('Files will be saved in ' + v + '.'); };
 }
