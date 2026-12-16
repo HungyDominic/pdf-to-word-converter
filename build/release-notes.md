@@ -1,10 +1,12 @@
-## DocuA11y 1.0.11: every window fits on screen
+## DocuA11y 1.0.12: arrange the app your way
 
-- **Verify text** now sizes the word pictures to fit, so the text box and buttons are always in view without scrolling.
-- **Export** window uses two columns and fits on one screen.
-- **Settings** has two tabs: General and Keyboard shortcuts. The shortcut editor shows its keys in columns.
-- **Keyboard shortcuts** list is laid out in columns, with no more sideways scrolling.
-- **User manual** contents list is in two columns.
-- **Table editor, list editor and Form fields window** fit even on a small laptop screen (1366 × 768).
+Open **Help → Customize layout** (Ctrl+Shift+L), or the new **Layout** tab in Settings.
 
-Nothing about how the tools work has changed. Very long tables, lists and the manual's reading text still scroll inside their own box.
+- **Ready-made layouts:** Standard, Compact, Panel on the left, Toolbar at the bottom, Focus on the page, and Checking work.
+- **Move or hide toolbar buttons:** drag rows or use the arrow buttons. Hidden buttons still work with their shortcuts. Add or remove divider lines.
+- **Side panel:** put it on the left or right, and set its width. You can also drag its edge (or click the edge and use the arrow keys).
+- **Side panel sections:** reorder Ready to export, Selected block, Reading order and Colour key, and hide the ones you don't need.
+- **More choices:** toolbar at the top or bottom, button words always / when they fit / icons only, slim title bar, compact spacing.
+- **Save and share:** name and save your own layouts, then share one as a small layout file. Others open it with "Open a layout file".
+
+Keyboard order follows the layout you choose, and screen readers still hear every button name with icons only.

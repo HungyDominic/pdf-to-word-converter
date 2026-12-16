@@ -743,6 +743,74 @@ table.ed .hd{min-height:26px}
 .exCol{gap:10px}
 #tblDlg .edpane{gap:8px}
 #edDesc{min-height:46px}
+
+/* Custom layouts (Settings > Layout) */
+.laygrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+@media(max-width:900px){.laygrid{grid-template-columns:1fr}}
+.laycol{display:flex;flex-direction:column;gap:8px;min-width:0}
+.laycol .hint{margin:0}
+.laypre{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.laypre button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:0;padding:7px 9px;text-align:left;font-size:13px;font-weight:600;line-height:1.2}
+.laypre button svg{width:64px;height:34px;flex:none}
+.laypre button[aria-pressed=true]{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
+.laymine{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:118px;overflow:auto}
+.laymine li{display:flex;align-items:center;gap:4px;padding:2px 2px 2px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.laymine li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.laymine li button{min-height:28px;padding:0 8px;font-size:12.5px}
+.laymine .none{border-style:dashed;color:var(--muted);padding:6px 8px}
+.laysave{display:flex;gap:6px}.laysave input{flex:1;min-width:0;min-height:32px}
+.laylist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.laylist li{display:flex;align-items:center;gap:6px;min-height:30px;padding:1px 4px 1px 2px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-size:13px}
+.laylist li.off .lname{color:var(--muted);text-decoration:line-through}
+.laylist li.fixed{background:light-dark(#f3f5f9,#161b28);border-style:dashed}
+.laylist li.drag{opacity:.45}
+.laylist li.over{box-shadow:0 -2px 0 var(--brand)}
+.laylist .grip{cursor:grab;fill:var(--muted);width:14px;height:16px;flex:none;margin-left:4px}
+.laylist .lfix{width:13px;flex:none}
+.laypre button[aria-pressed=true]{background:var(--brandp);color:var(--ink)}
+.laylist label{display:flex;align-items:center;gap:6px;flex:1;min-width:0;cursor:pointer}
+.laylist .lname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.laylist li>button{min-height:26px;width:28px;min-width:28px;padding:0;justify-content:center;font-size:13px}
+.layw{display:flex;align-items:center;gap:8px}.layw input{flex:1;min-width:0}.layw output{font-size:12.5px;color:var(--muted);min-width:44px;font-variant-numeric:tabular-nums}
+#setPanLay .setgrid{row-gap:6px}
+#setPanLay select{min-height:32px}
+
+/* applied layout */
+.bar .lbl{white-space:nowrap}
+html.lbl-icons .bar .lbl{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html.lbl-icons .bar .grp.seg button,html.lbl-icons .bar .menubtn{padding:0 8px;gap:0}
+html.lbl-icons .bar .grp.split button.go:first-child{padding:0 10px;gap:0}
+html.lbl-icons .bar .menubtn .chev{margin-left:2px}
+html.lbl-words .bar .grp.seg .lbl{display:inline!important}
+html.lbl-words .bar .grp.seg button{font-size:13px!important;gap:6px!important;padding:0 10px!important}
+html.hdr-compact{--hdr:40px}
+html.hdr-compact header.top{padding-block:3px}
+html.hdr-compact header.top p,html.hdr-compact header.top h1 span{display:none}
+html.hdr-compact header.top .logo{width:24px;height:24px}
+html.hdr-compact header.top button{min-height:30px}
+html.dense{--bar:44px}
+html.dense .bar{padding-block:5px;gap:4px}
+html.dense .bar button,html.dense .bar .hist summary{min-height:30px}
+html.dense .bar button.ico,html.dense .bar .hist.ico summary{width:30px;min-width:30px}
+html.dense .bar .grp.seg button{min-height:26px}
+html.dense .bar .grp.split button.go{min-height:30px}
+html.dense aside>.card{padding:10px 14px}
+html.dense ol.order li{padding-block:4px}
+html.bar-bottom .bar{box-shadow:0 -1px 0 var(--line),0 -4px 12px -8px rgba(11,16,32,.18)}
+html.side-left main{grid-template-columns:var(--side) minmax(0,1fr)}
+html.side-left main:has(> aside[hidden]){grid-template-columns:minmax(0,1fr)}
+html.side-left aside{border-left:0;border-right:1px solid var(--line)}
+@media(max-width:900px){html.side-left main{grid-template-columns:minmax(0,1fr)}}
+aside>.lyoff{display:none!important}
+main{position:relative}
+#sideGrip{position:absolute;top:0;bottom:0;right:calc(var(--side) - 4px);width:8px;cursor:col-resize;z-index:5;touch-action:none}
+html.side-left #sideGrip{right:auto;left:calc(var(--side) - 4px)}
+#sideGrip::after{content:"";position:absolute;inset:0 3px;background:transparent;transition:background .15s}
+#sideGrip:hover::after,#sideGrip:focus-visible::after,#sideGrip.on::after{background:var(--brand)}
+#sideGrip:focus-visible{outline:none}
+main:has(> aside[hidden])>#sideGrip{display:none}
+@media(max-width:900px){#sideGrip{display:none}}
+body.resizing{cursor:col-resize;user-select:none}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 </head>
@@ -776,6 +844,7 @@ table.ed .hd{min-height:26px}
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M15 9v11"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.2h.01"/></symbol>
@@ -804,15 +873,16 @@ table.ed .hd{min-height:26px}
   <button type="button" id="helpKeys" role="menuitem"><svg class="ic"><use href="#i-keys"/></svg><span>Keyboard shortcuts<small>The keys you can press</small></span></button>
   <button type="button" id="tourBtn" role="menuitem"><svg class="ic"><use href="#i-wand"/></svg><span>Welcome tour<small>A quick look at the main parts</small></span></button>
   <hr>
-  <button type="button" id="setBtn" role="menuitem"><svg class="ic"><use href="#i-gear"/></svg><span>Settings<small>Light or dark mode, keyboard shortcuts</small></span></button>
+  <button type="button" id="layoutBtn" role="menuitem"><svg class="ic"><use href="#i-layout"/></svg><span>Customize layout<small>Move buttons and the side panel, save layouts</small></span></button>
+  <button type="button" id="setBtn" role="menuitem"><svg class="ic"><use href="#i-gear"/></svg><span>Settings<small>Light or dark mode, shortcuts, layout</small></span></button>
 </div>
 
 <div class="bar" id="toolbar" hidden>
-  <div class="grp seg" role="group" aria-label="View">
+  <div class="grp seg" role="group" aria-label="View" data-tb="view">
     <button type="button" data-view="page" aria-pressed="true" title="The PDF or slide with its blocks (W swaps)"><svg class="ic"><use href="#i-page"/></svg>Page</button>
     <button type="button" data-view="word" aria-pressed="false" title="How the Word file will look, updated as you work (W swaps)"><svg class="ic"><use href="#i-word"/></svg>Word view</button>
   </div>
-  <div class="grp seg" role="group" aria-label="Tool">
+  <div class="grp seg" role="group" aria-label="Tool" data-tb="tool">
     <button type="button" data-mode="select" aria-pressed="true" title="Select blocks (V)"><svg class="ic"><use href="#i-select"/></svg><span class="lbl">Select</span></button>
     <button type="button" data-mode="draw" aria-pressed="false" title="Draw a box around content (B)"><svg class="ic"><use href="#i-box"/></svg><span class="lbl">Draw box</span></button>
     <button type="button" data-mode="cut" aria-pressed="false" title="Cut a shape around content (S)"><svg class="ic"><use href="#i-cut"/></svg><span class="lbl">Cut shape</span></button>
@@ -820,7 +890,7 @@ table.ed .hd{min-height:26px}
     <button type="button" data-mode="field" aria-pressed="false" title="Add fillable form fields (F)"><svg class="ic"><use href="#i-field"/></svg><span class="lbl">Form field</span></button>
   </div>
   <span class="sep" aria-hidden="true"></span>
-  <div class="grp split" role="group" aria-label="Auto tag">
+  <div class="grp split" role="group" aria-label="Auto tag" data-tb="tag">
     <button type="button" id="tagPage" class="go" title="Find headings, paragraphs, lists, tables and images on this page (A)"><svg class="ic"><use href="#i-wand"/></svg>Auto tag page</button>
     <button type="button" class="go more" popovertarget="mnTag" aria-label="More tagging and order options" title="More tagging and order options"><svg class="ic"><use href="#i-down"/></svg></button>
   </div>
@@ -832,7 +902,7 @@ table.ed .hd{min-height:26px}
     <hr>
     <button type="button" id="clearPage" role="menuitem" class="danger"><svg class="ic"><use href="#i-clear"/></svg><span>Clear page<small>Remove every block on this page</small></span></button>
   </div>
-  <button type="button" class="menubtn" popovertarget="mnTools" title="OCR, notes, links and text fixes"><svg class="ic"><use href="#i-tools"/></svg>Tools<svg class="ic chev"><use href="#i-down"/></svg></button>
+  <button type="button" class="menubtn" data-tb="tools" popovertarget="mnTools" title="OCR, notes, links and text fixes"><svg class="ic"><use href="#i-tools"/></svg>Tools<svg class="ic chev"><use href="#i-down"/></svg></button>
   <div class="menu" id="mnTools" popover role="menu" aria-label="Tools">
     <p class="mh">Scanned pages</p>
     <button type="button" id="ocrBtn" role="menuitem"><svg class="ic"><use href="#i-scan"/></svg><span>Read text (OCR)<small>Turn scanned pages into real text</small></span></button>
@@ -845,25 +915,25 @@ table.ed .hd{min-height:26px}
     <hr><p class="mh">Text</p>
     <button type="button" id="capsBtn" role="menuitem"><svg class="ic"><use href="#i-case"/></svg><span>Fix capitals<small>ALL CAPS to normal case, acronyms kept</small></span></button>
   </div>
-  <span class="grow"></span>
-  <div class="grp tight" role="group" aria-label="Edit">
+  <span class="grow" data-tb="grow"></span>
+  <div class="grp tight" role="group" aria-label="Edit" data-tb="edit">
     <button type="button" id="undoBtn" class="ico" disabled aria-keyshortcuts="Control+Z" aria-label="Undo" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
     <button type="button" id="redoBtn" class="ico" disabled aria-keyshortcuts="Control+Y" aria-label="Redo" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
     <details class="hist left ico" id="mainHistBox"><summary aria-label="History" title="History of changes"><svg class="ic"><use href="#i-hist"/></svg></summary><div class="histpop"><p class="hint">Click a change to undo back to just before it.</p><ol id="mainHist"></ol></div></details>
   </div>
   <span class="sep" aria-hidden="true"></span>
-  <div class="grp pagegrp" role="group" aria-label="Pages">
+  <div class="grp pagegrp" role="group" aria-label="Pages" data-tb="pages">
     <button type="button" id="prev" aria-label="Previous page" title="Previous page (Page Up)" class="ico"><svg class="ic"><use href="#i-prev"/></svg></button>
     <form class="pager" id="goForm" novalidate><label for="goPage" class="sr">Page</label><input type="number" id="goPage" min="1" inputmode="numeric" aria-keyshortcuts="Control+G" title="Type a page number and press Enter (Ctrl+G)"><span id="pageOf"></span><button type="submit" class="sr">Go</button></form>
     <button type="button" id="next" aria-label="Next page" title="Next page (Page Down)" class="ico"><svg class="ic"><use href="#i-next"/></svg></button>
   </div>
-  <div class="grp tight" role="group" aria-label="Zoom">
+  <div class="grp tight" role="group" aria-label="Zoom" data-tb="zoom">
     <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out" class="ico"><svg class="ic"><use href="#i-minus"/></svg></button>
     <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in" class="ico"><svg class="ic"><use href="#i-plus"/></svg></button>
     <button type="button" id="zoomFit" aria-label="Fit page to window" title="Fit the whole page in the window" class="ico"><svg class="ic"><use href="#i-fit"/></svg></button>
   </div>
   <span class="sep" aria-hidden="true"></span>
-  <button type="button" id="keysBtn" class="ico" aria-keyshortcuts="?" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg class="ic"><use href="#i-keys"/></svg></button>
+  <button type="button" id="keysBtn" data-tb="keys" class="ico" aria-keyshortcuts="?" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg class="ic"><use href="#i-keys"/></svg></button>
 </div>
 
 <main>
@@ -908,23 +978,24 @@ table.ed .hd{min-height:26px}
     </div>
   </section>
   <aside id="side" aria-label="Details" hidden>
-    <details class="card readycard" id="readyCard" open>
+    <details class="card readycard" id="readyCard" data-ps="ready" open>
       <summary><h2>Ready to export</h2><span class="rbadge" id="readyBadge"></span></summary>
       <p class="rsum" id="readySum"></p>
       <ul class="rlist" id="readyList"></ul>
       <button type="button" class="sm ghost" id="readyMore" hidden></button>
     </details>
-    <div class="card" id="detail"></div>
-    <div class="card">
+    <div class="card" id="detail" data-ps="detail"></div>
+    <div class="card" id="orderCard" data-ps="order">
       <h2>Reading order, page <span id="pgNum">1</span></h2>
       <p class="hint">Numbered blocks go into Word in this order. Dashed blocks are left out.</p>
       <ol class="order" id="orderList"></ol>
     </div>
-    <details class="card keycard">
+    <details class="card keycard" id="keyCard" data-ps="key">
       <summary><h2>Colour key</h2></summary>
       <div class="legend" id="legend"></div>
     </details>
   </aside>
+  <div id="sideGrip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Side panel width" aria-controls="side" aria-valuemin="280" aria-valuemax="640" aria-valuenow="372" title="Drag to make the side panel wider or narrower. Arrow keys work too."></div>
 </main>
 
 <div id="ctx" role="menu" aria-label="Block options" hidden></div>
@@ -1554,6 +1625,7 @@ table.ed .hd{min-height:26px}
     <dt>Export opens with</dt><dd>Whether the Export window starts on Word or tagged PDF, or on the type you used last.</dd>
     <dt>Save files in</dt><dd>The installed app's folder for exported files. It's the same folder as in the Export window.</dd>
     <dt>Show recent files</dt><dd>Show or hide the Recent files list on the start screen.</dd>
+    <dt>Layout</dt><dd>Move and hide toolbar buttons, move the side panel, save and share layouts. See <a href="#man-layout">Customize the layout</a>.</dd>
     <dt>Keyboard shortcuts</dt><dd>See <a href="#man-shortcuts">Keyboard shortcuts and how to change them</a>.</dd>
   </dl>
 </section>
@@ -1602,6 +1674,23 @@ table.ed .hd{min-height:26px}
   </ul>
 </section>
 
+<section id="man-layout">
+  <h2>Customize the layout</h2>
+  <p>Open <b>Help → Customize layout</b> (<kbd data-act="layout"></kbd>), or <b>Help → Settings</b> and the <b>Layout</b> tab. Every change shows straight away and is remembered.</p>
+  <dl>
+    <dt>Ready-made layouts</dt><dd><b>Standard</b>, <b>Compact</b> (icons only, slim title bar, tighter spacing), <b>Panel on the left</b>, <b>Toolbar at the bottom</b>, <b>Focus on the page</b> (fewer buttons, narrow panel) and <b>Checking work</b> (wide panel on the left with Ready to export first). Click one to use it.</dd>
+    <dt>Move toolbar buttons</dt><dd>In the <b>Toolbar</b> list, drag a row to a new place, or use its <b>↑</b> and <b>↓</b> buttons. Everything above <b>Space</b> sits on the left of the toolbar, and everything below it sits on the right. The Tab key follows the new order.</dd>
+    <dt>Hide toolbar buttons</dt><dd>Untick a row to hide it. Hidden buttons still work with their keyboard shortcuts, and the Tools menu items have shortcuts too.</dd>
+    <dt>Divider lines</dt><dd><b>Add a divider line</b> puts a thin line in the toolbar. Move it like a button, or remove it with <b>×</b>.</dd>
+    <dt>Side panel</dt><dd>Put it on the right or the left, and set its width with the slider. You can also drag the panel's edge, or click the edge and press the arrow keys. Double-click the edge for the normal width.</dd>
+    <dt>Side panel sections</dt><dd>Change the order of Ready to export, Selected block, Reading order and Colour key. Ready to export and Colour key can be hidden.</dd>
+    <dt>Toolbar, button words, title bar, spacing</dt><dd>Put the toolbar at the top or bottom. Show button words always, only when they fit, or never (icons only; screen readers still hear the names). A slim title bar and compact spacing leave more room for the page.</dd>
+    <dt>Save your own layouts</dt><dd>Type a name and press <b>Save</b>. It's listed under <b>My layouts</b>, where <b>Use</b> switches to it. Saving with the same name updates it.</dd>
+    <dt>Share a layout</dt><dd><b>Share as a file</b> (or <b>Share</b> next to a saved layout) saves a small <code>.docua11y-layout.json</code> file to your downloads. Send it to anyone with DocuA11y. They press <b>Open a layout file</b>, and the layout is used and added to their list. Layout files hold only the layout, never your documents.</dd>
+    <dt>Undo it all</dt><dd><b>Back to the standard layout</b> at the bottom of the Layout tab.</dd>
+  </dl>
+</section>
+
 <section id="man-appearance">
   <h2>Light and dark mode</h2>
   <ol class="steps">
@@ -1646,7 +1735,7 @@ table.ed .hd{min-height:26px}
 <dialog id="setDlg" aria-labelledby="setT">
   <div class="in">
     <div class="sethd"><h2 id="setT"><svg class="ic"><use href="#i-gear"/></svg>Settings</h2>
-    <div class="settabs" role="tablist" aria-label="Settings pages"><button type="button" role="tab" id="setTabGen" aria-controls="setPanGen" aria-selected="true">General</button><button type="button" role="tab" id="setTabKeys" aria-controls="setPanKeys" aria-selected="false" tabindex="-1">Keyboard shortcuts</button></div></div>
+    <div class="settabs" role="tablist" aria-label="Settings pages"><button type="button" role="tab" id="setTabGen" aria-controls="setPanGen" aria-selected="true">General</button><button type="button" role="tab" id="setTabKeys" aria-controls="setPanKeys" aria-selected="false" tabindex="-1">Keyboard shortcuts</button><button type="button" role="tab" id="setTabLay" aria-controls="setPanLay" aria-selected="false" tabindex="-1">Layout</button></div></div>
     <div id="setPanGen" role="tabpanel" aria-labelledby="setTabGen" class="setgen"><div>
     <h3 class="sethead">Appearance</h3>
     <div class="themepick" role="radiogroup" aria-label="Colour mode">
@@ -1680,7 +1769,44 @@ table.ed .hd{min-height:26px}
     <p id="setMsg" class="setmsg" role="status" aria-live="polite" hidden></p>
     <div id="setKeys"></div>
     </div>
-    <div class="row"><button type="button" class="go" id="setClose">Done</button><button type="button" id="setResetAll" hidden>Reset all shortcuts</button></div>
+    <div id="setPanLay" role="tabpanel" aria-labelledby="setTabLay" class="laygrid" hidden>
+    <section class="laycol" aria-labelledby="layPreT">
+      <h3 class="sethead" id="layPreT">Layouts</h3>
+      <div class="laypre" id="layPresets" role="group" aria-label="Ready-made layouts"></div>
+      <h3 class="sethead" id="layMineT">My layouts</h3>
+      <ul class="laymine" id="layMine" aria-labelledby="layMineT"></ul>
+      <form class="laysave" id="laySaveForm"><label for="layName" class="sr">Name for this layout</label><input type="text" id="layName" maxlength="40" placeholder="Name this layout" autocomplete="off"><button type="submit" class="sm">Save</button></form>
+      <div class="row"><button type="button" class="sm" id="layExport" title="Save this layout as a file you can send to someone">Share as a file</button><button type="button" class="sm" id="layImport" title="Open a layout file someone sent you">Open a layout file</button></div>
+      <input type="file" id="layFile" accept=".json,application/json" class="sr" tabindex="-1" aria-hidden="true">
+      <p id="layMsg" class="setmsg" role="status" aria-live="polite" hidden></p>
+    </section>
+    <section class="laycol" aria-labelledby="layTbT">
+      <h3 class="sethead" id="layTbT">Toolbar</h3>
+      <p class="hint">Drag a row, or use the arrows, to move a button. Untick to hide it. Hidden buttons still work with their shortcuts.</p>
+      <ul class="laylist" id="layTb" aria-labelledby="layTbT"></ul>
+      <div class="row"><button type="button" class="sm ghost" id="layAddSep">Add a divider line</button></div>
+    </section>
+    <section class="laycol" aria-labelledby="layWinT">
+      <h3 class="sethead" id="layWinT">Window</h3>
+      <div class="setgrid">
+        <label for="laySide">Side panel</label>
+        <select id="laySide"><option value="right">On the right</option><option value="left">On the left</option></select>
+        <label for="laySideW">Panel width</label>
+        <span class="layw"><input type="range" id="laySideW" min="280" max="640" step="10"><output id="laySideWOut" for="laySideW"></output></span>
+        <label for="layBar">Toolbar</label>
+        <select id="layBar"><option value="top">At the top</option><option value="bottom">At the bottom</option></select>
+        <label for="layLabels">Button words</label>
+        <select id="layLabels"><option value="auto">Fit the window</option><option value="words">Always show words</option><option value="icons">Icons only</option></select>
+        <label for="layHdr">Title bar</label>
+        <select id="layHdr"><option value="full">Full</option><option value="compact">Slim</option></select>
+        <label for="layDense">Spacing</label>
+        <select id="layDense"><option value="normal">Comfortable</option><option value="dense">Compact</option></select>
+      </div>
+      <h3 class="sethead" id="layPsT">Side panel sections</h3>
+      <ul class="laylist" id="layPs" aria-labelledby="layPsT"></ul>
+    </section>
+    </div>
+    <div class="row"><button type="button" class="go" id="setClose">Done</button><button type="button" id="setResetAll" hidden>Reset all shortcuts</button><button type="button" id="layReset" hidden>Back to the standard layout</button></div>
   </div>
 </dialog>
 
@@ -1775,7 +1901,7 @@ table.ed .hd{min-height:26px}
       const b = opener(); if (b) b.setAttribute('aria-expanded', e.newState === 'open');
       if (e.newState !== 'open' || !b) return;
       const r = b.closest('.split') ? b.closest('.split').getBoundingClientRect() : b.getBoundingClientRect(), w = m.offsetWidth;
-      const z = parseFloat(getComputedStyle(m).zoom) || 1, vw = w * z; m.style.top = (r.bottom + 6) / z + 'px'; m.style.left = Math.max(8, Math.min(r.left, innerWidth - vw - 8)) / z + 'px';
+      const z = parseFloat(getComputedStyle(m).zoom) || 1, vw = w * z; const mh = m.offsetHeight * z, up = r.bottom + 6 + mh > innerHeight - 8 && r.top - 6 - mh > 8; m.style.top = (up ? r.top - 6 - mh : r.bottom + 6) / z + 'px'; m.style.left = Math.max(8, Math.min(r.left, innerWidth - vw - 8)) / z + 'px';
       const first = m.querySelector('button:not(:disabled)'); if (first) setTimeout(() => first.focus(), 0);
     });
     m.addEventListener('click', e => { if (e.target.closest('button')) m.hidePopover(); });

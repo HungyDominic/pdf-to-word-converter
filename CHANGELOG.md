@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.12 (2026-12-16)
+- Custom layouts: ready-made layouts, move/hide toolbar buttons, side panel left or right with adjustable width, reorder panel sections, toolbar top or bottom, icons-only, slim title bar, compact spacing, save and share layouts as files.
+
 ## 1.0.11 (2026-12-16)
 - Every window fits without scrolling: Verify text pictures sized to fit, Export in two columns, Settings tabs, shortcut list in columns, manual contents in two columns, table/list/form editors compacted.
 

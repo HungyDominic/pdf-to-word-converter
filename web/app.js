@@ -2544,6 +2544,7 @@ const KEYACTS = [
   {g: 'Files and help', id: 'manual', label: 'User manual', key: 'F1', typing: true, noDoc: true, run: () => openManual()},
   {g: 'Files and help', id: 'keys', label: 'Show the shortcut list', key: '?', noDoc: true, run: () => showKeys()},
   {g: 'Files and help', id: 'settings', label: 'Settings', key: 'Ctrl+,', typing: true, noDoc: true, run: () => openSettings()},
+  {g: 'Files and help', id: 'layout', label: 'Customize layout', key: 'Ctrl+Shift+L', typing: true, noDoc: true, run: () => openSettings('layout')},
 ];
 // Keys the app or Windows already uses, or that every window needs
 const KEYRESERVED = {'Escape': 'closes windows and goes back to Select', 'Tab': 'moves between buttons', 'Shift+Tab': 'moves between buttons', 'Enter': 'presses buttons',
@@ -3987,14 +3988,20 @@ const draftCombo = d => { if (!d || !d.main) return '';
   const named = d.main.length > 1, letter = /^[A-Z]$/.test(d.main), hasCA = d.mods.has('Ctrl') || d.mods.has('Alt');
   return [...MODORDER.filter(m => d.mods.has(m) && (m !== 'Shift' || named || letter || hasCA)), d.main].join('+'); };
 const chip = (k, i) => `<span class="kbchip"><kbd>${esc(keyLabel(k))}</kbd><button type="button" class="kbx" data-kbdrop="${esc(k)}" aria-label="Remove ${esc(keyLabel(k))}">×</button></span>`;
-function openSettings(tab){ keyCapture = null; draft = null; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); setTab(tab === 'keys' ? 'keys' : 'gen', true); }
-// Settings has two pages, General and Keyboard shortcuts, so each fits the window without scrolling
-function setTab(t, focus){ const k = t === 'keys';
-  $('#setTabGen').setAttribute('aria-selected', !k); $('#setTabKeys').setAttribute('aria-selected', k); $('#setTabGen').tabIndex = k ? -1 : 0; $('#setTabKeys').tabIndex = k ? 0 : -1;
-  $('#setPanGen').hidden = k; $('#setPanKeys').hidden = !k; $('#setResetAll').hidden = !k;
-  if (focus) (k ? $('#setFind') : $('#setTabGen')).focus(); }
-$('#setTabGen').onclick = () => setTab('gen'); $('#setTabKeys').onclick = () => setTab('keys', true);
-$('.settabs').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const k = $('#setTabKeys').getAttribute('aria-selected') !== 'true'; setTab(k ? 'keys' : 'gen'); (k ? $('#setTabKeys') : $('#setTabGen')).focus(); } });
+function openSettings(tab){ keyCapture = null; draft = null; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} renderSettings(); if (!$('#setDlg').open) $('#setDlg').showModal(); setTab(tab === 'keys' || tab === 'layout' ? tab : 'gen', true); }
+// Settings has three pages, General, Keyboard shortcuts and Layout, so each fits the window without scrolling
+const SETTABS = [['gen', '#setTabGen', '#setPanGen'], ['keys', '#setTabKeys', '#setPanKeys'], ['layout', '#setTabLay', '#setPanLay']];
+function setTab(t, focus){
+  if (!SETTABS.some(x => x[0] === t)) t = 'gen';
+  for (const [id, tb, pn] of SETTABS) { const on = id === t; $(tb).setAttribute('aria-selected', on); $(tb).tabIndex = on ? 0 : -1; $(pn).hidden = !on; }
+  $('#setResetAll').hidden = t !== 'keys'; $('#layReset').hidden = t !== 'layout';
+  if (t === 'layout') layRender();
+  if (focus) (t === 'keys' ? $('#setFind') : $(SETTABS.find(x => x[0] === t)[1])).focus(); }
+for (const [id, tb] of SETTABS) $(tb).onclick = () => setTab(id, id === 'keys');
+$('.settabs').addEventListener('keydown', e => { if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
+  const i = SETTABS.findIndex(x => $(x[1]).getAttribute('aria-selected') === 'true'), n = SETTABS.length;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+  setTab(SETTABS[j][0]); $(SETTABS[j][1]).focus(); });
 function draftHtml(a){
   const keys = [...MODORDER.filter(m => draft.mods.has(m)), ...(draft.main ? [draft.main] : [])];
   return `<div class="kbdraft">${keys.map(chip).join('<span class="kbplus">+</span>')}
@@ -4670,4 +4677,149 @@ $('#setExDefault').onchange = e => { try { localStorage.setItem('pdf2word:exDefa
 $('#setRecent').onchange = e => { try { localStorage.setItem('pdf2word:recentOn', e.target.checked ? '1' : '0'); } catch {} recentShow(); };
 $('#setDlg').addEventListener('toggle', e => { if (e.newState !== 'open') return; try { $('#setSaveDir').value = localStorage.getItem('pdf2word:saveDir') || '~/Downloads'; } catch {} });
 $('#setSaveDir').onchange = e => { const v = e.target.value.trim() || '~/Downloads'; try { localStorage.setItem('pdf2word:saveDir', v); } catch {} $('#saveDir').value = v; say('Files will be saved in ' + v + '.'); };
+
+
+/* Custom layouts: move or hide toolbar buttons, side panel left or right and its width, panel sections, ready-made and saved layouts, layout files to share */
+const TBNAMES = {view: 'Page / Word view', tool: 'Tools: Select, Draw, Cut, Order, Field', tag: 'Auto tag', tools: 'Tools menu', edit: 'Undo, redo, history', pages: 'Page arrows and number', zoom: 'Zoom', keys: 'Shortcut list button', sep: 'Divider line', grow: 'Space (pushes the rest to the far side)'};
+const PSNAMES = {ready: 'Ready to export', detail: 'Selected block', order: 'Reading order', key: 'Colour key'};
+const PSFIXED = ['detail', 'order'];
+const TBIDS = ['view', 'tool', 'tag', 'tools', 'edit', 'pages', 'zoom', 'keys'];
+const LAYDEF = {side: 'right', sideW: 372, bar: 'top', labels: 'auto', hdr: 'full', dense: 'normal',
+  tb: ['view', 'tool', 'sep', 'tag', 'tools', 'grow', 'edit', 'sep', 'pages', 'zoom', 'sep', 'keys'].map(id => ({id})),
+  ps: ['ready', 'detail', 'order', 'key'].map(id => ({id}))};
+const tbList = ids => ids.map(x => typeof x === 'string' ? {id: x.replace(/^-/, ''), off: x[0] === '-' || undefined} : x);
+const LAYPRESETS = [
+  {id: 'standard', name: 'Standard', l: {}},
+  {id: 'compact', name: 'Compact', l: {labels: 'icons', hdr: 'compact', dense: 'dense', sideW: 320}},
+  {id: 'left', name: 'Panel on the left', l: {side: 'left'}},
+  {id: 'bottom', name: 'Toolbar at the bottom', l: {bar: 'bottom', hdr: 'compact'}},
+  {id: 'focus', name: 'Focus on the page', l: {hdr: 'compact', dense: 'dense', sideW: 300, labels: 'icons',
+    tb: tbList(['tool', 'sep', 'tag', 'tools', 'grow', 'edit', 'sep', 'pages', 'zoom', '-view', '-keys']), ps: [{id: 'detail'}, {id: 'order'}, {id: 'ready', off: true}, {id: 'key', off: true}]}},
+  {id: 'review', name: 'Checking work', l: {side: 'left', sideW: 440,
+    tb: tbList(['view', 'sep', 'pages', 'zoom', 'grow', 'tool', 'tag', 'tools', 'sep', 'edit', 'keys']), ps: [{id: 'ready'}, {id: 'order'}, {id: 'detail'}, {id: 'key'}]}},
+];
+// Anything read from storage or a shared file goes through here: only known names and values are kept
+function laySan(l){
+  l = l && typeof l === 'object' ? l : {};
+  const pick = (v, ok, d) => ok.includes(v) ? v : d;
+  const out = {side: pick(l.side, ['right', 'left'], 'right'), bar: pick(l.bar, ['top', 'bottom'], 'top'), labels: pick(l.labels, ['auto', 'words', 'icons'], 'auto'),
+    hdr: pick(l.hdr, ['full', 'compact'], 'full'), dense: pick(l.dense, ['normal', 'dense'], 'normal'),
+    sideW: Math.round(Math.max(280, Math.min(640, Number.isFinite(+l.sideW) ? +l.sideW : 372)))};
+  const tb = [], seen = new Set();
+  for (const it of Array.isArray(l.tb) ? l.tb.slice(0, 40) : []) { const id = it && it.id;
+    if (id === 'sep') { if (tb.filter(x => x.id === 'sep').length < 12) tb.push({id}); continue; }
+    if (!TBIDS.includes(id) && id !== 'grow' || seen.has(id)) continue; seen.add(id); tb.push(it.off && id !== 'grow' ? {id, off: true} : {id}); }
+  if (!seen.has('grow')) tb.push({id: 'grow'});
+  for (const id of TBIDS) if (!seen.has(id)) tb.push({id});
+  const ps = [], pseen = new Set();
+  for (const it of Array.isArray(l.ps) ? l.ps : []) { const id = it && it.id; if (!PSNAMES[id] || pseen.has(id)) continue; pseen.add(id); ps.push(it.off && !PSFIXED.includes(id) ? {id, off: true} : {id}); }
+  for (const id of Object.keys(PSNAMES)) if (!pseen.has(id)) ps.push({id});
+  out.tb = tb; out.ps = ps; return out;
+}
+const layPreset = p => laySan({...structuredClone(LAYDEF), ...structuredClone(p.l)});
+let LAY = (() => { try { return laySan(JSON.parse(localStorage.getItem('pdf2word:layout') || 'null') || LAYDEF); } catch { return laySan(LAYDEF); } })();
+const tbEls = {}; for (const el of document.querySelectorAll('#toolbar [data-tb]')) tbEls[el.dataset.tb] = el;
+// Bare words inside toolbar buttons get a span, so "Icons only" can hide them from sight but keep them for screen readers
+for (const b of document.querySelectorAll('#toolbar button')) for (const n of [...b.childNodes]) if (n.nodeType === 3 && n.textContent.trim()) { const sp = document.createElement('span'); sp.className = 'lbl'; sp.textContent = n.textContent; n.replaceWith(sp); }
+function layApply(l, quiet){
+  LAY = laySan(l); const h = document.documentElement, bar = $('#toolbar'), main = document.querySelector('main'), side = $('#side');
+  h.classList.toggle('side-left', LAY.side === 'left'); h.classList.toggle('bar-bottom', LAY.bar === 'bottom');
+  h.classList.toggle('lbl-icons', LAY.labels === 'icons'); h.classList.toggle('lbl-words', LAY.labels === 'words');
+  h.classList.toggle('hdr-compact', LAY.hdr === 'compact'); h.classList.toggle('dense', LAY.dense === 'dense');
+  h.style.setProperty('--side', LAY.sideW + 'px'); $('#sideGrip').setAttribute('aria-valuenow', LAY.sideW); $('#sideGrip').setAttribute('aria-valuetext', LAY.sideW + ' pixels');
+  // move the real elements, so the Tab key goes through them in the order you see
+  bar.querySelectorAll(':scope > .sep').forEach(e => e.remove());
+  for (const it of LAY.tb) { const el = it.id === 'sep' ? Object.assign(document.createElement('span'), {className: 'sep'}) : tbEls[it.id];
+    if (it.id === 'sep') el.setAttribute('aria-hidden', 'true'); el.hidden = !!it.off; bar.append(el); }
+  for (const it of LAY.ps) { const el = side.querySelector(`[data-ps="${it.id}"]`); if (el) { el.classList.toggle('lyoff', !!it.off); side.append(el); } }
+  if (LAY.side === 'left') main.prepend(side); else main.querySelector('.stage').after(side);
+  if (LAY.bar === 'bottom') main.after(bar); else main.before(bar);
+  if (!quiet) { try { localStorage.setItem('pdf2word:layout', JSON.stringify(LAY)); } catch {} }
+  if (state.doc) { clearTimeout(layApply.t); layApply.t = setTimeout(() => { try { drawCanvas(); } catch {} }, 80); }
+}
+layApply(LAY, true);
+const layEq = (a, b) => JSON.stringify(laySan(a)) === JSON.stringify(laySan(b));
+function laySet(fn, msg){ const l = structuredClone(LAY); fn(l); layApply(l); layRender(); if (msg) say(msg); }
+function layMsg(t){ const m = $('#layMsg'); m.textContent = t; m.hidden = !t; }
+const layMine = () => { try { const a = JSON.parse(localStorage.getItem('pdf2word:layouts') || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.name === 'string').slice(0, 30).map(x => ({name: x.name.slice(0, 40), l: laySan(x.l)})) : []; } catch { return []; } };
+const layMineSave = a => { try { localStorage.setItem('pdf2word:layouts', JSON.stringify(a)); } catch {} };
+// little pictures of each ready-made layout: header, toolbar, page and side panel
+function layThumb(l){ const L = layPreset({l}), top = L.bar === 'top', sx = L.side === 'left' ? 2 : 62 - L.sideW / 640 * 20, sw = L.sideW / 640 * 20, hh = L.hdr === 'compact' ? 3 : 5;
+  const by = top ? hh + 1 : 30, py = top ? hh + 6 : hh + 1, ph = 34 - py - (top ? 2 : 6);
+  return `<svg viewBox="0 0 64 34" aria-hidden="true"><rect x=".5" y=".5" width="63" height="33" rx="3" fill="var(--panel)" stroke="var(--line)"/><rect x="1" y="1" width="62" height="${hh}" rx="2" fill="var(--brand)"/>
+  <rect x="2" y="${by}" width="60" height="3" rx="1" fill="var(--muted)" opacity=".55"/><rect x="${sx}" y="${py}" width="${sw}" height="${ph}" rx="1" fill="var(--muted)" opacity=".3"/>
+  <rect x="${L.side === 'left' ? sw + 6 : 8}" y="${py + 1}" width="${62 - sw - 14}" height="${ph - 2}" rx="1" fill="#fff" stroke="var(--line)"/></svg>`; }
+function layRender(){
+  $('#layPresets').innerHTML = LAYPRESETS.map(p => `<button type="button" data-lpre="${p.id}" aria-pressed="${layEq(LAY, layPreset(p))}">${layThumb(p.l)}${esc(p.name)}</button>`).join('');
+  const mine = layMine();
+  $('#layMine').innerHTML = mine.length ? mine.map((m, i) => `<li><span title="${esc(m.name)}">${esc(m.name)}${layEq(LAY, m.l) ? ' <small class="hint">(in use)</small>' : ''}</span><button type="button" class="sm" data-luse="${i}" aria-label="Use ${esc(m.name)}">Use</button><button type="button" class="sm ghost" data-lshare="${i}" aria-label="Share ${esc(m.name)} as a file">Share</button><button type="button" class="sm ghost" data-ldel="${i}" aria-label="Delete ${esc(m.name)}">Delete</button></li>`).join('')
+    : '<li class="none">None saved yet. Arrange things the way you like, then name and save it below.</li>';
+  const row = (it, i, n, kind) => { const fixed = kind === 'tb' ? it.id === 'grow' : PSFIXED.includes(it.id), nm = (kind === 'tb' ? TBNAMES : PSNAMES)[it.id];
+    const tick = it.id === 'sep' || fixed ? `<span class="lfix" aria-hidden="true"></span><span class="lname">${esc(nm)}</span>` : `<label><input type="checkbox" data-lon="${i}" ${it.off ? '' : 'checked'}><span class="lname">${esc(nm)}</span></label>`;
+    return `<li draggable="true" data-li="${i}" class="${it.off ? 'off' : ''} ${it.id === 'grow' ? 'fixed' : ''}"><svg class="grip" viewBox="0 0 10 16" aria-hidden="true"><circle cx="3" cy="3" r="1.3"/><circle cx="7" cy="3" r="1.3"/><circle cx="3" cy="8" r="1.3"/><circle cx="7" cy="8" r="1.3"/><circle cx="3" cy="13" r="1.3"/><circle cx="7" cy="13" r="1.3"/></svg>${tick}
+      <button type="button" class="ghost" data-lup="${i}" ${i ? '' : 'disabled'} aria-label="Move ${esc(nm)} up">↑</button><button type="button" class="ghost" data-ldn="${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="Move ${esc(nm)} down">↓</button>${it.id === 'sep' ? `<button type="button" class="ghost" data-lrm="${i}" aria-label="Remove this divider line">×</button>` : ''}</li>`; };
+  $('#layTb').innerHTML = LAY.tb.map((it, i) => row(it, i, LAY.tb.length, 'tb')).join('');
+  $('#layPs').innerHTML = LAY.ps.map((it, i) => row(it, i, LAY.ps.length, 'ps')).join('');
+  $('#laySide').value = LAY.side; $('#laySideW').value = LAY.sideW; $('#laySideWOut').textContent = LAY.sideW + ' px'; $('#layBar').value = LAY.bar;
+  $('#layLabels').value = LAY.labels; $('#layHdr').value = LAY.hdr; $('#layDense').value = LAY.dense;
+}
+$('#layPresets').addEventListener('click', e => { const b = e.target.closest('[data-lpre]'); if (!b) return; const p = LAYPRESETS.find(x => x.id === b.dataset.lpre);
+  layApply(layPreset(p)); layRender(); layMsg(''); say('Layout: ' + p.name + '.'); $(`[data-lpre="${p.id}"]`).focus(); });
+for (const [sel, k, num] of [['#laySide', 'side'], ['#layBar', 'bar'], ['#layLabels', 'labels'], ['#layHdr', 'hdr'], ['#layDense', 'dense']])
+  $(sel).onchange = e => { laySet(l => { l[k] = e.target.value; }, ($(`label[for="${sel.slice(1)}"]`).textContent + ': ' + e.target.selectedOptions[0].textContent + '.')); $(sel).focus(); };
+$('#laySideW').oninput = e => { LAY.sideW = +e.target.value; layApply(LAY); $('#laySideWOut').textContent = LAY.sideW + ' px'; };
+// one handler for both lists: tick, arrows, remove divider, drag and drop
+for (const [sel, k] of [['#layTb', 'tb'], ['#layPs', 'ps']]) {
+  const ul = $(sel); let from = null;
+  const move = (i, j, focusSel) => { if (j < 0 || j >= LAY[k].length) return; laySet(l => { const [it] = l[k].splice(i, 1); l[k].splice(j, 0, it); });
+    const nm = (k === 'tb' ? TBNAMES : PSNAMES)[LAY[k][j].id]; say(`${nm} moved to place ${j + 1} of ${LAY[k].length}.`);
+    const f = ul.querySelector(`[${focusSel}="${j}"]`) || ul.querySelector(`[data-lup="${j}"]`) || ul.querySelector(`[data-ldn="${j}"]`); if (f) f.focus(); };
+  ul.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.lup) move(+d.lup, +d.lup - 1, 'data-lup'); else if (d.ldn) move(+d.ldn, +d.ldn + 1, 'data-ldn');
+    else if (d.lrm) { laySet(l => { l[k].splice(+d.lrm, 1); }, 'Divider line removed.'); const f = ul.querySelector(`[data-lup="${Math.max(0, +d.lrm - 1)}"]`); if (f) f.focus(); } });
+  ul.addEventListener('change', e => { const c = e.target.closest('[data-lon]'); if (!c) return; const i = +c.dataset.lon, nm = (k === 'tb' ? TBNAMES : PSNAMES)[LAY[k][i].id];
+    laySet(l => { l[k][i].off = !c.checked; }, nm + (c.checked ? ' shown.' : ' hidden.')); const f = ul.querySelector(`[data-lon="${i}"]`); if (f) f.focus(); });
+  ul.addEventListener('dragstart', e => { const li = e.target.closest('li[data-li]'); if (!li) return; from = +li.dataset.li; li.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', ''); } catch {} });
+  ul.addEventListener('dragover', e => { if (from === null) return; e.preventDefault(); ul.querySelectorAll('.over').forEach(x => x.classList.remove('over')); const li = e.target.closest('li[data-li]'); if (li) li.classList.add('over'); });
+  ul.addEventListener('dragend', () => { from = null; ul.querySelectorAll('.over,.drag').forEach(x => x.classList.remove('over', 'drag')); });
+  ul.addEventListener('drop', e => { e.preventDefault(); const li = e.target.closest('li[data-li]'); if (from === null || !li) return; let to = +li.dataset.li; const f = from; from = null;
+    if (to !== f) { laySet(l => { const [it] = l[k].splice(f, 1); l[k].splice(to, 0, it); }); say(`${(k === 'tb' ? TBNAMES : PSNAMES)[LAY[k][to].id]} moved to place ${to + 1}.`); } });
+}
+$('#layAddSep').onclick = () => { if (LAY.tb.filter(x => x.id === 'sep').length >= 12) return; laySet(l => { l.tb.splice(0, 0, {id: 'sep'}); }, 'Divider line added at the top of the list. Move it with the arrows.'); const f = $('#layTb [data-ldn="0"]'); if (f) f.focus(); };
+$('#layReset').onclick = () => { layApply(laySan(LAYDEF)); layRender(); layMsg('Back to the standard layout.'); say('Standard layout.'); };
+$('#laySaveForm').onsubmit = e => { e.preventDefault(); const name = $('#layName').value.trim().slice(0, 40); if (!name) { layMsg('Type a name for this layout first.'); $('#layName').focus(); return; }
+  const a = layMine(), i = a.findIndex(x => x.name.toLowerCase() === name.toLowerCase()); if (i >= 0) a[i] = {name, l: LAY}; else a.push({name, l: LAY}); layMineSave(a.slice(-30));
+  $('#layName').value = ''; layRender(); layMsg(i >= 0 ? `"${name}" updated.` : `"${name}" saved. It's under My layouts.`); };
+async function layShare(name, l){
+  const file = (name || 'My layout').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.docua11y-layout.json';
+  const blob = new Blob([JSON.stringify({app: 'DocuA11y', kind: 'layout', v: 1, name: name || 'My layout', layout: laySan(l)}, null, 2)], {type: 'application/json'});
+  try { if (dl) await dl.save({filename: file, data: blob}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    layMsg(`Saved "${file}" to your downloads. Send it to anyone with DocuA11y, and they open it here with "Open a layout file".`); }
+  catch (err) { layMsg('The layout file could not be saved: ' + (err && err.message || err)); } }
+$('#layMine').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = layMine(), d = b.dataset;
+  if (d.luse) { const m = a[+d.luse]; layApply(m.l); layRender(); layMsg(`Using "${m.name}".`); say('Layout: ' + m.name + '.'); const f = $(`#layMine [data-luse="${d.luse}"]`); if (f) f.focus(); }
+  else if (d.lshare) layShare(a[+d.lshare].name, a[+d.lshare].l);
+  else if (d.ldel) { const m = a.splice(+d.ldel, 1)[0]; layMineSave(a); layRender(); layMsg(`"${m.name}" deleted. The layout you're using now hasn't changed.`); (document.querySelector('#layMine button') || $('#layName')).focus(); } });
+$('#layExport').onclick = () => { const m = layMine().find(x => layEq(x.l, LAY)), p = LAYPRESETS.find(x => layEq(layPreset(x), LAY)); layShare(m ? m.name : p ? p.name : 'My layout', LAY); };
+$('#layImport').onclick = () => $('#layFile').click();
+$('#layFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { if (f.size > 100000) throw new Error('that file is too big to be a layout');
+    const j = JSON.parse(await f.text()); if (!j || j.kind !== 'layout' || !j.layout) throw new Error("it isn't a DocuA11y layout file");
+    const name = String(j.name || f.name.replace(/\.docua11y-layout\.json$|\.json$/i, '')).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || 'Shared layout';
+    const l = laySan(j.layout), a = layMine(); let nm = name, k = 2; while (a.some(x => x.name.toLowerCase() === nm.toLowerCase())) nm = `${name} (${k++})`;
+    a.push({name: nm, l}); layMineSave(a.slice(-30)); layApply(l); layRender(); layMsg(`Opened "${nm}". It's now in use and saved under My layouts.`); say('Layout: ' + nm + '.'); }
+  catch (err) { layMsg('That file could not be opened: ' + (err && err.message || err) + '.'); } };
+$('#layoutBtn').onclick = () => openSettings('layout');
+window.openLayout = () => openSettings('layout'); window.__lay = () => LAY;
+// drag the edge of the side panel, or focus it and use the arrow keys
+(() => { const g = $('#sideGrip'); let x0, w0;
+  const set = w => { LAY.sideW = Math.round(Math.max(280, Math.min(640, w, innerWidth - 420))); layApply(LAY, true); };
+  g.addEventListener('pointerdown', e => { e.preventDefault(); g.setPointerCapture(e.pointerId); x0 = e.clientX; w0 = LAY.sideW; g.classList.add('on'); document.body.classList.add('resizing'); });
+  g.addEventListener('pointermove', e => { if (x0 === undefined) return; const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--uiz')) || 1; set(w0 + (e.clientX - x0) / z * (LAY.side === 'left' ? 1 : -1)); });
+  const end = () => { if (x0 === undefined) return; x0 = undefined; g.classList.remove('on'); document.body.classList.remove('resizing'); layApply(LAY); say('Side panel width ' + LAY.sideW + ' pixels.'); };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('dblclick', () => { LAY.sideW = 372; layApply(LAY); say('Side panel back to its normal width.'); });
+  g.addEventListener('keydown', e => { const grow = LAY.side === 'left' ? 'ArrowRight' : 'ArrowLeft', shrink = LAY.side === 'left' ? 'ArrowLeft' : 'ArrowRight', st = e.shiftKey ? 60 : 20;
+    let w = e.key === grow ? LAY.sideW + st : e.key === shrink ? LAY.sideW - st : e.key === 'Home' ? 280 : e.key === 'End' ? 640 : null; if (w === null) return; e.preventDefault(); set(w); layApply(LAY); });
+})();
 }
