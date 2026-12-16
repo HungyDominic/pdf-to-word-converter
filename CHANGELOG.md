@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.11 (2026-12-16)
+- Every window fits without scrolling: Verify text pictures sized to fit, Export in two columns, Settings tabs, shortcut list in columns, manual contents in two columns, table/list/form editors compacted.
+
 ## 1.0.10
 - Fillable PDF forms in tagged PDF export: fields from the PDF in reading order, Find form fields for printed forms, Form field tool, unique names, tooltips, required or optional, comb boxes, Form fields window and checks, embedded field fonts.
 

@@ -1,7 +1,7 @@
 {
   "name": "pdf-to-word-converter",
   "productName": "DocuA11y",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Turn PDFs, PowerPoint files and scanned pictures into accessible Word documents and tagged PDFs.",
   "main": "main.js",
   "author": "Dom",
