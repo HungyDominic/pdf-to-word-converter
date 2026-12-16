@@ -506,7 +506,8 @@ ol.order li{box-shadow:none}
 #detail button.sm{min-height:32px;font-size:13px}
 
 /* app shell: header and toolbar stay put; the page area fills the rest of the window and the page fits inside it */
-body:has(#pageArea:not([hidden])){height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+html:has(#pageArea:not([hidden])){overflow:clip}
+body:has(#pageArea:not([hidden])){height:100dvh;overflow:clip;display:flex;flex-direction:column}
 body:has(#pageArea:not([hidden]))>main{flex:1 1 auto;min-height:0;height:auto}
 body:has(#pageArea:not([hidden])) .stage{height:100%;overflow:auto;padding:16px 16px 12px;scrollbar-gutter:stable}
 body:has(#pageArea:not([hidden])) aside{position:static;height:100%;top:auto}
@@ -838,6 +839,21 @@ html.side-left #sideGrip{right:auto;left:calc(var(--side) - 4px)}
 main:has(> aside[hidden])>#sideGrip{display:none}
 @media(max-width:900px){#sideGrip{display:none}}
 body.resizing{cursor:col-resize;user-select:none}
+
+/* side panel sections fold up to give the others more room */
+aside details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px}
+aside details.fold>summary::-webkit-details-marker{display:none}
+aside details.fold>summary h2{margin:0;flex:1}
+aside details.fold>summary::after{content:"";flex:none;width:8px;height:8px;margin-right:4px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+aside details.fold[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+aside details.fold[open]>summary{margin-bottom:10px}
+aside details.fold:not([open])>summary{margin-bottom:0}
+#detail>h2:first-child{display:flex;align-items:center;gap:8px}
+#detail .foldbtn{margin-left:auto;flex:none;min-height:28px;width:28px;padding:0;justify-content:center;border:0;background:none;box-shadow:none}
+#detail .foldbtn::after{content:"";width:8px;height:8px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-135deg) translateY(-2px);transition:transform .15s}
+#detail.folded .foldbtn::after{transform:rotate(45deg) translateY(-2px)}
+#detail.folded>*:not(h2:first-child){display:none!important}
+#detail.folded>h2:first-child{margin:0}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 </head>
@@ -1005,18 +1021,18 @@ body.resizing{cursor:col-resize;user-select:none}
     </div>
   </section>
   <aside id="side" aria-label="Details" hidden>
-    <details class="card readycard" id="readyCard" data-ps="ready" open>
+    <details class="card readycard fold" id="readyCard" data-ps="ready" open>
       <summary><h2>Ready to export</h2><span class="rbadge" id="readyBadge"></span></summary>
       <p class="rsum" id="readySum"></p>
       <ul class="rlist" id="readyList"></ul>
       <button type="button" class="sm ghost" id="readyMore" hidden></button>
     </details>
     <div class="card" id="detail" data-ps="detail"></div>
-    <div class="card" id="orderCard" data-ps="order">
-      <h2>Reading order, page <span id="pgNum">1</span></h2>
+    <details class="card fold" id="orderCard" data-ps="order" open>
+      <summary><h2>Reading order, page <span id="pgNum">1</span></h2></summary>
       <ol class="order" id="orderList"></ol>
-    </div>
-    <details class="card keycard" id="keyCard" data-ps="key">
+    </details>
+    <details class="card keycard fold" id="keyCard" data-ps="key">
       <summary><h2>Colour key</h2></summary>
       <div class="legend" id="legend"></div>
     </details>

@@ -4915,4 +4915,24 @@ $('#repSave').onclick = async () => { if (!repCheck()) return;
     repDone(`<b>Report saved as a file.</b>"${esc(name)}" is in your downloads. Email it to the person who gave you DocuA11y, and it can be added to the ticket list.`); }
   catch (err) { repMsg('The file could not be saved: ' + (err && err.message || err)); } };
 
+
+
+/* Side panel sections fold up (Ready to export, Selected block, Reading order, Colour key); the choice is remembered */
+(() => {
+  let st = {}; try { st = JSON.parse(localStorage.getItem('pdf2word:panelOpen') || '{}') || {}; } catch {}
+  const save = () => { try { localStorage.setItem('pdf2word:panelOpen', JSON.stringify(st)); } catch {} };
+  for (const d of document.querySelectorAll('aside details.fold')) { const k = d.dataset.ps; if (k in st) d.open = st[k];
+    d.addEventListener('toggle', () => { st[k] = d.open; save(); }); }
+  const det = $('#detail'); det.classList.toggle('folded', st.detail === false);
+  const addBtn = () => { const h = det.querySelector(':scope > h2:first-child'); if (!h || h.querySelector('.foldbtn')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'foldbtn'; const f = det.classList.contains('folded');
+    b.setAttribute('aria-expanded', !f); b.setAttribute('aria-label', 'Show block details'); b.title = f ? 'Show block details' : 'Fold up block details'; h.append(b); };
+  new MutationObserver(addBtn).observe(det, {childList: true}); addBtn();
+  det.addEventListener('click', e => { const b = e.target.closest('.foldbtn'); if (!b) return; const f = !det.classList.contains('folded');
+    det.classList.toggle('folded', f); st.detail = !f; save(); b.setAttribute('aria-expanded', !f); b.title = f ? 'Show block details' : 'Fold up block details'; });
+})();
+
+
+// the window itself never scrolls while a document is open: header and toolbar always stay in view
+addEventListener('scroll', () => { if (!$('#pageArea').hidden && (scrollX || scrollY)) scrollTo(0, 0); }, {passive: true});
 }

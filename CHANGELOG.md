@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.17 (2026-12-16)
+- Side panel sections fold up (remembered). Fixed the window scrolling so the header and toolbar no longer slide out of view.
+
 ## 1.0.16 (2026-12-16)
 - axe audit of all screens (light and dark): order-list label contrast, accessible names match visible text, toolbar region, Export custom pages label, unset key contrast.
 

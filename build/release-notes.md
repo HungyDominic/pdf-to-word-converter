@@ -1,9 +1,4 @@
-## DocuA11y 1.0.16: accessibility check of the app itself
+## DocuA11y 1.0.17
 
-Every screen, window and menu was checked with the axe accessibility checker in light and dark mode, and every problem it found is fixed:
-
-- The block-type labels in the reading order list (H1, H2, P and so on) now have enough colour contrast, in dark mode too.
-- Screen readers and voice control now hear the same words that the reading order list shows.
-- The toolbar is a named area, so screen readers can jump to it.
-- The custom pages box in Export has a proper name.
-- Unset shortcut keys in Settings are easier to read.
+- **Fold up side panel sections:** Ready to export, the selected block, Reading order and Colour key each have an arrow that folds them up, so the others get more room. The app remembers what you folded.
+- **Fixed:** the header and toolbar could slide out of view, which looked like the top bar had disappeared. The window no longer scrolls while a document is open.
