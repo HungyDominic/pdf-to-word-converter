@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.16 (2026-12-16)
+- axe audit of all screens (light and dark): order-list label contrast, accessible names match visible text, toolbar region, Export custom pages label, unset key contrast.
+
 ## 1.0.15 (2026-12-16)
 - Name shown as just DocuA11y (title, header, splash, PDF Producer).
 

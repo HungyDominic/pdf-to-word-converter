@@ -8,7 +8,7 @@ P.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
    with {w,h,items,images} and a render() function; everything below stays the same. */
 const KINDS = {
   h1:{label:'Heading 1', short:'H1', c:'#c0392b'},
-  h2:{label:'Heading 2', short:'H2', c:'#d35400'},
+  h2:{label:'Heading 2', short:'H2', c:'#b84a00'},
   h3:{label:'Heading 3', short:'H3', c:'#9a6b00'},
   p:{label:'Paragraph', short:'P', c:'#1f6fb2'},
   ul:{label:'Bulleted list', short:'List', c:'#6c3fb5'},
@@ -1012,7 +1012,7 @@ function renderList(nums){
     const label = isField(r) ? `${FTYPES[r.f.t]}${r.f.t === 'radio' ? ' (' + r.f.on + ')' : ''}: ${r.f.tu || r.f.name || 'no tooltip yet'}${r.f.req ? ', required' : ''}${r.f.remove ? ' (removed from the PDF)' : ''}` : r.kind === 'table' ? (r.title ? r.title + ' (table)' : `Table, ${r.grid.length} rows: ` + r.grid[0].map(c => c.t).join(', ')) : r.kind === 'img' ? (r.deco ? 'Decorative image' : r.alt ? 'Image: ' + r.alt : 'Image, no alt text yet') : showRefs(r.text.split('\n')[0]);
     return `<li class="${num ? '' : 'off'}${r.id === state.sel ? ' on' : ''}" data-id="${r.id}">
       <span class="num" aria-hidden="true">${num || '–'}</span>
-      <button type="button" class="pick" data-id="${r.id}" aria-label="${esc((num ? num + '. ' : 'Left out. ') + k.label + ': ' + label)}"><b style="color:${k.c}">${esc(k.short)}</b>${esc(label)}</button>
+      <button type="button" class="pick" data-id="${r.id}"><span class="sr">${num ? num + '. ' : 'Left out. '}</span><b style="--kc:${k.c}">${esc(k.short)}</b><span class="sr">${esc(k.label)}: </span>${esc(label)}</button>
       <span class="mv">${!state.ordering && !r.skip ? `<button type="button" data-up="${r.id}" aria-label="Move up">↑</button><button type="button" data-down="${r.id}" aria-label="Move down">↓</button>` : ''}</span>
     </li>`;
   }).join('') || '<li><span></span><span class="hint">No blocks yet. Click Auto tag page, or use Draw box.</span></li>';

@@ -59,7 +59,7 @@ ol.order li.off{opacity:.65}
 .num{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:600;font-size:13px}
 .off .num{background:transparent;color:var(--muted);border:1px dashed var(--muted)}
 ol.order .pick{border:0;background:none;text-align:start;padding:4px;min-height:40px;font-weight:400;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-ol.order .pick b{font-weight:600;margin-inline-end:6px}
+ol.order .pick b{font-weight:600;margin-inline-end:6px;color:light-dark(var(--kc),color-mix(in srgb,var(--kc) 45%,#fff))}
 ol.order .mv{display:flex}
 ol.order .mv button{min-height:40px;min-width:36px;padding:0;border:0;background:none;font-size:16px}
 .drop{max-width:720px;margin:40px auto;border:3px dashed var(--ink);border-radius:16px;padding:48px 24px;text-align:center;background:var(--bg)}
@@ -547,7 +547,7 @@ kbd{font:600 12.5px/1 Inter,system-ui,sans-serif;display:inline-block;min-width:
 .kbname{flex:1 1 200px;font-size:14.5px}
 .kbkey{background:transparent!important;border:1px dashed transparent!important;box-shadow:none!important;padding:4px 6px!important;min-height:36px;border-radius:8px;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .kbkey:hover,.kbkey:focus-visible{border-color:#1240e0!important;background:light-dark(#f3f6ff,#1b2440)!important}
-.kbkey.none kbd{color:#8a93a6;font-weight:500;box-shadow:none;border-style:dashed}
+.kbkey.none kbd{color:var(--muted);font-weight:500;box-shadow:none;border-style:dashed}
 .kbplus{font-weight:600;color:var(--muted);padding:0 2px}
 .kbmore{display:inline-flex;gap:4px;min-width:150px;justify-content:flex-end}
 .kbmore .sm,.kbbtns .sm{min-height:32px;padding:4px 10px;font-size:13px}
@@ -601,7 +601,7 @@ header.top img.logo{width:32px;height:32px;border-radius:8px;box-shadow:0 0 0 1p
 #splash.out{opacity:0;pointer-events:none}
 #splash .splin{display:flex;flex-direction:column;align-items:center;gap:6px}
 #splash img{width:88px;height:88px;border-radius:20px;box-shadow:0 10px 30px rgba(18,64,224,.28)}
-#splash b{font:600 26px "Space Grotesk",Inter,sans-serif;margin-top:10px}
+#splash b{font:600 26px "Space Grotesk",Inter,sans-serif;margin-top:10px;color:var(--ink)}
 #splash span{font:14px Inter,sans-serif;color:var(--muted)}
 #splash .splbar{display:block;width:140px;height:3px;border-radius:3px;margin-top:16px;background:linear-gradient(90deg,transparent,var(--brand),transparent) 0 0/50% 100% no-repeat,light-dark(#dfe3ec,#262d45);animation:splmove 1s linear infinite}
 @keyframes splmove{from{background-position:-70px 0,0 0}to{background-position:210px 0,0 0}}
@@ -905,7 +905,7 @@ body.resizing{cursor:col-resize;user-select:none}
   <button type="button" id="setBtn" role="menuitem"><svg class="ic"><use href="#i-gear"/></svg><span>Settings<small>Light or dark mode, shortcuts, layout</small></span></button>
 </div>
 
-<div class="bar" id="toolbar" hidden>
+<div class="bar" id="toolbar" role="region" aria-label="Toolbar" hidden>
   <div class="grp seg" role="group" aria-label="View" data-tb="view">
     <button type="button" data-view="page" aria-pressed="true" title="The PDF or slide with its blocks (W swaps)"><svg class="ic"><use href="#i-page"/></svg>Page</button>
     <button type="button" data-view="word" aria-pressed="false" title="How the Word file will look, updated as you work (W swaps)"><svg class="ic"><use href="#i-word"/></svg>Word view</button>
@@ -1917,7 +1917,7 @@ body.resizing{cursor:col-resize;user-select:none}
       <label class="chk"><input type="radio" name="exRange" value="cur"> <span id="rgCurTxt">Only the page you are on</span></label>
       <label class="chk"><input type="radio" name="exRange" value="custom"> Custom pages</label>
       <div id="rgCustomRow" style="display:flex;flex-direction:column;gap:4px;margin-inline-start:26px">
-        <input type="text" id="rgCustom" spellcheck="false" placeholder="for example 1-5, 8, 11-13" aria-describedby="rgHint">
+        <input type="text" id="rgCustom" aria-label="Custom pages" spellcheck="false" placeholder="for example 1-5, 8, 11-13" aria-describedby="rgHint">
         <span class="hint" id="rgHint">PDF page numbers, like 1-5, 8</span>
       </div>
     </fieldset>
