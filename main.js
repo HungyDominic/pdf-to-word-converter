@@ -4,7 +4,22 @@ const {app, BrowserWindow, protocol, net, shell, Menu, ipcMain, dialog, nativeTh
 // The app was called "PDF to Word Converter" before 1.0.7. Keep using that data folder so saved work, shortcuts and settings carry over.
 app.setPath('userData', require('path').join(app.getPath('appData'), 'PDF to Word Converter'));
 ipcMain.on('theme', (e, t) => { nativeTheme.themeSource = ['light', 'dark', 'system'].includes(t) ? t : 'system'; });
-const path = require('path'), url = require('url');
+const path = require('path'), url = require('url'), fs = require('fs');
+// files given on the command line, e.g. when a PDF, PowerPoint or picture is opened from Explorer with DocuA11y
+const OPENABLE = /\.(pdf|pptx|png|jpe?g|jfif|gif|webp|bmp|tiff?)$/i;
+const fileArgs = argv => argv.slice(1).filter(a => OPENABLE.test(a) && !a.startsWith('--') && fs.existsSync(a)).map(a => path.resolve(a));
+let pending = fileArgs(process.argv), pageReady = false;
+const sendFiles = list => { if (!list.length || !win) return; if (!pageReady) { pending.push(...list); return; }
+  win.webContents.executeJavaScript(`window.openPaths && window.openPaths(${JSON.stringify(list)})`).catch(() => {}); };
+// the window opens where it was last closed, at the same size
+const STATE = () => path.join(app.getPath('userData'), 'window.json');
+function loadBounds(){
+  try { const b = JSON.parse(fs.readFileSync(STATE(), 'utf8')); const {screen} = require('electron');
+    const area = screen.getDisplayMatching({x: b.x, y: b.y, width: b.width, height: b.height}).workArea;
+    const onScreen = b.x < area.x + area.width - 80 && b.x + b.width > area.x + 80 && b.y >= area.y - 10 && b.y < area.y + area.height - 80;
+    return onScreen ? b : {width: b.width, height: b.height, max: b.max}; } catch { return {}; }
+}
+function saveBounds(){ try { if (!win || win.isMinimized()) return; const b = win.getNormalBounds(); fs.writeFileSync(STATE(), JSON.stringify({...b, max: win.isMaximized()})); } catch {} }
 const WEB = path.join(__dirname, 'web');
 
 protocol.registerSchemesAsPrivileged([{scheme: 'app', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true}}]);
@@ -12,10 +27,14 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
 function createWindow(){
-  win = new BrowserWindow({width: 1400, height: 920, minWidth: 900, minHeight: 600, title: 'DocuA11y', backgroundColor: '#f4f6fb', show: false,
+  const b = loadBounds();
+  win = new BrowserWindow({width: b.width || 1400, height: b.height || 920, ...(b.x != null ? {x: b.x, y: b.y} : {}), minWidth: 900, minHeight: 600, title: 'DocuA11y', backgroundColor: '#f4f6fb', show: false,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: false, nodeIntegration: false, sandbox: false, spellcheck: true}});
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { if (b.max) win.maximize(); win.show(); });
+  win.on('close', saveBounds);
+  win.webContents.on('did-finish-load', () => { pageReady = true; const l = pending; pending = []; sendFiles(l); });
+  win.webContents.on('did-start-loading', () => { pageReady = false; });
   // links to web pages open in the normal browser; the app window only ever shows the tool
   win.webContents.setWindowOpenHandler(({url: u}) => { if (/^https?:|^mailto:/.test(u)) shell.openExternal(u); return {action: 'deny'}; });
   win.webContents.on('will-navigate', (e, u) => { if (!u.startsWith('app://local/')) { e.preventDefault(); if (/^https?:/.test(u)) shell.openExternal(u); } });
@@ -27,10 +46,10 @@ function createWindow(){
 // Help menu items open the page's own manual, shortcut list and Settings
 const pageCall = fn => win && win.webContents.executeJavaScript(`window.${fn} && window.${fn}()`).catch(() => {});
 const template = [
-  {label: 'File', submenu: [{role: 'quit', label: 'Exit'}]},
+  {label: 'File', submenu: [{label: 'Open file…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: () => pageCall('openFileDialog')}, {type: 'separator'}, {role: 'quit', label: 'Exit'}]},
   {label: 'Edit', submenu: [{role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
   {label: 'View', submenu: [{role: 'reload'}, {role: 'resetZoom'}, {role: 'zoomIn'}, {role: 'zoomOut'}, {type: 'separator'}, {role: 'togglefullscreen'}, {role: 'toggleDevTools'}]},
-  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
+  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {label: 'Welcome tour', click: () => pageCall('startTour')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
 ];
 
 // release notes come from GitHub as HTML or Markdown; show them as plain text in the update box
@@ -70,5 +89,5 @@ app.whenReady().then(() => {
   createWindow();
   setTimeout(() => checkUpdates(false), 4000);
 });
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); sendFiles(fileArgs(argv)); } });
 app.on('window-all-closed', () => app.quit());
