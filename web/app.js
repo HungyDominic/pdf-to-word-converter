@@ -38,7 +38,7 @@ function openFiles(fs){
   state.srcPath = fs.length === 1 && desk && desk.pathFor ? desk.pathFor(fs[0]) : '';
   const pics = fs.filter(f => ImgPDF.isImage(f.name, f.type));
   if (pics.length && pics.length === fs.length) return loadImages(pics);
-  const f = fs.find(f => /pdf$/i.test(f.type) || /\.(pdf|pptx?)$/i.test(f.name)) || (pics.length ? null : fs[0]);
+  const f = fs.find(f => /pdf$/i.test(f.type) || /\.(pdf|pptx?|docx?)$/i.test(f.name)) || (pics.length ? null : fs[0]);
   if (f) loadFile(f); else loadImages(pics);
 }
 async function loadImages(fs){
@@ -62,8 +62,8 @@ addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; doc
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
-  const fs = [...(e.dataTransfer?.files||[])], ok = fs.filter(f => /pdf$/i.test(f.type) || /\.(pdf|pptx?)$/i.test(f.name) || ImgPDF.isImage(f.name, f.type));
-  if (ok.length) openFiles(ok); else setLoad('That file is not a PDF, a PowerPoint (.pptx) file or a picture. Older .ppt files need saving as .pptx in PowerPoint first.');
+  const fs = [...(e.dataTransfer?.files||[])], ok = fs.filter(f => /pdf$/i.test(f.type) || /\.(pdf|pptx?|docx)$/i.test(f.name) || ImgPDF.isImage(f.name, f.type));
+  if (ok.length) openFiles(ok); else setLoad('That file is not a PDF, a Word (.docx) file, a PowerPoint (.pptx) file or a picture. Older .ppt and .doc files need saving as .pptx or .docx first.');
 });
 function setLoad(t, frac){ $('#loadStatus').textContent = t;
   const bar = $('#loadBar'); if (!bar) return; bar.hidden = !t || /could not|not a PDF|older \.ppt|damaged|password/i.test(t);
@@ -78,15 +78,18 @@ async function loadBuffer(buf, name, fromPics = false){
   try {
     const head = new Uint8Array(buf.slice(0, 4)), isZip = head[0] === 0x50 && head[1] === 0x4b;
     if (/\.ppt$/i.test(name) && !isZip) throw new Error('old ppt');
-    const doc = isZip ? await PPTX.open(buf, setLoad) : await P.getDocument({data: new Uint8Array(buf)}).promise;
+    if (/\.doc$/i.test(name) && !isZip) throw new Error('old doc');
+    const isDocx = isZip && (/\.docx$/i.test(name) || !!(await DOCX.readZip(buf.slice(0))).file('word/document.xml'));
+    const doc = isDocx ? await DOCX.open(buf.slice(0), setLoad) : isZip ? await PPTX.open(buf, setLoad) : await P.getDocument({data: new Uint8Array(buf)}).promise;
     wvImgs.forEach(u => URL.revokeObjectURL(u)); wvImgs.clear();
-    state.doc = doc; state.name = name; state.pages = []; state.cur = 0; state.sel = null; state.ordering = null; state.slides = !!doc.pptx;
+    state.doc = doc; state.name = name; state.pages = []; state.cur = 0; state.sel = null; state.ordering = null; state.slides = !!doc.pptx; state.docx = !!doc.docx;
     hist.undo = []; hist.redo = []; pn.segs = []; pn.first = 1; pn.broken = false;
     let title = '';
     let pdfLang = null;
     try { const m = await doc.getMetadata(); title = (m.info && m.info.Title) || ''; pdfLang = langFromPdf(m.info && m.info.Language); } catch {}
     if (pdfLang) setDocLang(pdfLang, false);
-    if (doc.pptx) { // no title in the file: the first slide's title is the best guess
+    if (doc.docx) state.pages = doc.pages;
+    else if (doc.pptx) { // no title in the file: the first slide's title is the best guess
       const t = doc.pages[0]?.shapes.find(s => s.type === 'text' && /title/i.test(s.ph || ''));
       if (!title.trim() && t) title = t.paras.map(p => p.text).join(' ');
       state.pages = doc.pages;
@@ -94,11 +97,11 @@ async function loadBuffer(buf, name, fromPics = false){
       setLoad(`Reading page ${i+1} of ${doc.numPages}…`, i / doc.numPages);
       state.pages.push(await parsePage(i));
     }
-    state.title = title.trim() || name.replace(/ and \d+ more$/, '').replace(/\.(pdf|pptx|png|jpe?g|jfif|gif|webp|bmp|tiff?)$/i, '');
+    state.title = title.trim() || name.replace(/ and \d+ more$/, '').replace(/\.(pdf|pptx|docx|png|jpe?g|jfif|gif|webp|bmp|tiff?)$/i, '');
     document.body.classList.toggle('slides', state.slides);
     $('#fileName').textContent = name; $('#fileName').title = name; $('#fileName').hidden = false;
     $('#spkRow').hidden = !state.slides;
-    $('#pageBreaksTxt').textContent = state.slides ? 'Start each slide on a new Word page' : 'Start each PDF page on a new Word page';
+    $('#pageBreaksTxt').textContent = state.slides ? 'Start each slide on a new Word page' : state.docx ? 'Start each page on a new Word page' : 'Start each PDF page on a new Word page';
     state.body = bodySize();
     // Pages open with no blocks: tag them by hand, or with Auto tag page / Auto tag all pages.
     state.pages.forEach(pg => { pg.regions = []; pg.scanned = pg.items.length < 3 && pg.images.some(im => area(im) > pg.w * pg.h * 0.6); });
@@ -114,7 +117,8 @@ async function loadBuffer(buf, name, fromPics = false){
     if (!tourDone() && (!/[?&]debug/.test(location.search) || /[?&]tour/.test(location.search))) setTimeout(() => startTour(), 700); // tests use ?debug and skip the tour
   } catch (err) {
     console.error(err);
-    setLoad(/\.pptx?$/i.test(name) ? (err && err.message === 'old ppt' ? 'This is an older .ppt file. Open it in PowerPoint and use Save As, PowerPoint Presentation (.pptx), then drop the .pptx here.'
+    setLoad(/\.docx?$/i.test(name) ? (err && err.message === 'old doc' ? 'This is an older .doc file. Open it in Word and use Save As, Word Document (.docx), then drop the .docx here.'
+      : 'This Word file could not be opened. It may be damaged or protected with a password.') : /\.pptx?$/i.test(name) ? (err && err.message === 'old ppt' ? 'This is an older .ppt file. Open it in PowerPoint and use Save As, PowerPoint Presentation (.pptx), then drop the .pptx here.'
       : 'This PowerPoint file could not be opened. It may be damaged or protected with a password.') : 'This PDF could not be opened. It may be damaged or password protected.');
   }
 }
@@ -692,6 +696,73 @@ function detectSlide(pg){
     }
   }
   if (pg.hidden) regions.forEach(r => { r.skip = true; r.note = 'This slide is hidden in PowerPoint, so its blocks are left out. Tick "Include in the Word file" on a block to keep it.'; });
+  return regions;
+}
+
+/* ---------- Word documents: one block per paragraph, list, picture or table, using Word's own styles ---------- */
+function docxText(runs, plain){ // a paragraph's words; links become [words](address) so they stay links in the new file
+  let t = '', link = null, buf = '';
+  const flush = () => { if (link && buf.trim() && /^(https?:|mailto:)/i.test(link) && !plain) t += `[${buf.trim()}](${link})` + (/\s$/.test(buf) ? ' ' : ''); else t += buf; buf = ''; };
+  for (const r of runs) { if (!r.t) continue; const l = r.link || null; if (l !== link) { flush(); link = l; } buf += r.t; }
+  flush();
+  return t.replace(/[\t\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function detectDocx(pg){
+  const regions = [], pad = 2, B = pg.shapes;
+  const add = (box, r) => { regions.push({id: uid++, x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2, alt: '', deco: false, skip: false, note: '', ...r}); return regions[regions.length - 1]; };
+  const body = state.body || 11;
+  const fake = b => !b.numId && b.role.k === 'p' && (BULLET.test(b.text) || NUMBER.test(b.text)) && b.text.replace(BULLET, '').replace(NUMBER, '').trim();
+  const fam = b => b.fmt ? (b.fmt.fmt === 'bullet' ? 'ul' : 'ol') : BULLET.test(b.text) ? 'ul' : 'ol';
+  const styleFor = b => b.fmt ? (b.fmt.fmt === 'bullet' ? 'bullet' : ['lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'].includes(b.fmt.fmt) ? b.fmt.fmt : 'decimal')
+    : BULLET.test(b.text) ? 'bullet' : /^\s*\(?[ivx]+[.)]/.test(b.text) ? 'lowerRoman' : /^\s*\(?[IVX]+[.)]/.test(b.text) ? 'upperRoman' : /^\s*\(?[a-z][.)]/.test(b.text) ? 'lowerLetter' : /^\s*\(?[A-Z][.)]/.test(b.text) ? 'upperLetter' : 'decimal';
+  for (let i = 0; i < B.length; i++) {
+    const b = B[i];
+    if (b.type === 'p') {
+      if (b.empty) continue; // empty paragraphs used for spacing are left out; the new file spaces paragraphs itself
+      const text = docxText(b.runs);
+      if (b.numId || fake(b)) { // a run of list paragraphs becomes one list
+        let j = i; const grp = [];
+        while (j < B.length && B[j].type === 'p' && (B[j].empty || ((B[j].numId || fake(B[j])) && (!!B[j].numId === !!b.numId)))) {
+          if (!B[j].empty) { if (grp.length && (B[j].ilvl || 0) === 0 && (b.ilvl || 0) === 0 && fam(B[j]) !== fam(b)) break; grp.push(B[j]); } j++; }
+        const min = Math.min(...grp.map(x => x.ilvl || 0));
+        const items = grp.map(x => ({t: x.numId ? docxText(x.runs) : docxText(x.runs).replace(BULLET, '').replace(NUMBER, ''), lvl: Math.min(5, (x.ilvl || 0) - min)}));
+        let pl = -1; items.forEach(it => { if (it.lvl > pl + 1) it.lvl = pl + 1; pl = it.lvl; });
+        const kind = fam(b), levels = defLevels(kind).slice(); grp.forEach((x, k) => { levels[items[k].lvl] = styleFor(x); });
+        const box = grp.map(x => x.box).reduce((a, c) => union(a, c));
+        add(box, {kind, items, levels, start: b.numId && kind === 'ol' ? (b.count || 1) : (kind === 'ol' && /^\s*\(?(\d+)/.test(b.text) ? +b.text.match(/\d+/)[0] : 1), text: items.map(x => x.t).join('\n'),
+          note: b.numId ? '' : 'Typed bullets or numbers, not a real Word list. They are turned into a real list.'});
+        i = j - 1; continue;
+      }
+      const r = b.role;
+      if (r.k === 'title') { add(b.box, {kind: 'h1', text, note: 'Title style in Word, so it becomes Heading 1.'}); continue; }
+      if (r.k === 'h') { add(b.box, {kind: r.lvl <= 1 ? 'h1' : r.lvl === 2 ? 'h2' : 'h3', text, note: r.lvl > 3 ? `Heading ${r.lvl} in Word. Only three heading levels are offered here, so it becomes Heading 3.` : ''}); continue; }
+      if (r.k === 'caption') { // a caption next to a table becomes the table's title
+        const nb = B[i + 1]?.type === 'tbl' ? B[i + 1] : null, pb = B[i - 1]?.type === 'tbl' ? B[i - 1] : null;
+        if (nb || pb) { (nb || pb).caption = text; continue; }
+      }
+      const looksHead = text.length <= 90 && !/[.:;,]$/.test(text) && !b.numId && (b.bold || b.size >= body * 1.3);
+      add(b.box, {kind: 'p', text, note: looksHead ? 'Looks like a heading (bold or large text) but uses a normal paragraph style. Change the type if it is a heading.' : ''});
+    } else if (b.type === 'pic') {
+      const p = b.pic;
+      add(b.box, {kind: 'img', alt: p.alt, deco: p.deco,
+        note: p.chart || p.diagram ? `A ${p.chart ? 'chart' : 'SmartArt graphic'}. Write its content in the alt text, or rebuild it as text or a table.`
+          : p.deco ? 'Marked decorative in Word.' : p.alt ? 'Alt text taken from Word. Check it.' : 'No alt text in Word. Add it here, or mark the picture decorative.'});
+    } else if (b.type === 'tbl') {
+      const t = b.tbl, ncol = b.xs.length - 1;
+      const grid = t.rows.map((row, ri) => { const out = Array.from({length: ncol}, () => ({t: '', h: false}));
+        for (const c of row.cells) if (c.col < ncol) out[c.col].t = c.vmerge === 'cont' ? '' : c.paras.map(p => docxText(p.runs)).filter(Boolean).join(' ');
+        return out.map(c => (row.hdr || (ri === 0 && t.firstRow)) ? {...c, h: true, s: 'col'} : c); }); // Word turns on "first column" for every new table, so row headers are left for you to mark
+      const hasHead = t.firstRow || t.rows.some(r => r.hdr), merged = t.rows.some(r => r.cells.some(c => c.span > 1 || c.vmerge));
+      const reg = add(b.box, {kind: 'table', text: '', title: b.caption || '', titleStyle: 'caption', desc: [t.caption, t.descr].filter(Boolean).join('. '),
+        note: (hasHead ? 'Header row from Word\'s table settings. Check it, and mark any row headers, in the table editor.' : 'Word says this table has no header row. Open the table editor and mark the header cells.')
+          + (merged ? ' It had merged cells in Word; each merged cell\'s text is in its first cell.' : '')});
+      reg.x = b.box.x; reg.y = b.box.y; reg.w = b.box.w; reg.h = b.box.h;
+      reg.layout = {xs: b.xs.slice(1, -1), ys: b.ys.slice(1, -1), titleY: null};
+      reg.grid = grid;
+    } else if (b.type === 'notes') {
+      add(b.box, {kind: 'notes', text: b.text, note: 'Footnotes from Word.'});
+    }
+  }
   return regions;
 }
 
@@ -2044,7 +2115,7 @@ function autoTag(pages){
   const had = pages.some(pg => pg.regions.length);
   commit(pages.length > 1 ? 'Auto tagged all pages' : 'Auto tagged page');
   // slides keep PowerPoint's own reading order (the order screen readers use there); PDF pages are put in order by position
-  pages.forEach(pg => { if (pg.slide) pg.regions = detectSlide(pg); else { const flds = pg.regions.filter(isField); pg.regions = detect(pg); mergeMath(pg); pg.regions.forEach(r => autoInlineMath(pg, r)); autoOrder(pg);
+  pages.forEach(pg => { if (pg.slide) pg.regions = detectSlide(pg); else if (pg.docx) pg.regions = detectDocx(pg); else { const flds = pg.regions.filter(isField); pg.regions = detect(pg); mergeMath(pg); pg.regions.forEach(r => autoInlineMath(pg, r)); autoOrder(pg);
     // form fields stay (with your changes), and fields already in the PDF join the reading order next to their labels
     pg.regions.push(...flds); placeFields(pg, flds); addPdfFields(state.pages.indexOf(pg)); } });
   // a list whose first lines have no number carries on an item from the page before
@@ -2283,8 +2354,8 @@ function addDrawn(box, poly){
   const its = pg.items.filter(it => inShape(center(it), shape));
   let r;
   // on a slide, a box around one shape's text takes that shape's own type and text
-  const fromSlide = pg.slide && !poly ? detectSlide(pg).filter(x => inShape(center(x), shape)) : [];
-  if (fromSlide.length === 1 && imgArea <= area(box) * 0.3) { const {id, x, y, w, h, ...rest} = fromSlide[0]; r = {...rest, skip: false, note: 'Drawn by you. Type and text taken from the slide.'}; }
+  const fromSlide = (pg.slide || pg.docx) && !poly ? (pg.docx ? detectDocx(pg) : detectSlide(pg)).filter(x => inShape(center(x), shape)) : [];
+  if (fromSlide.length === 1 && imgArea <= area(box) * 0.3) { const {id, x, y, w, h, ...rest} = fromSlide[0]; r = {...rest, skip: false, note: pg.docx ? 'Drawn by you. Type and text taken from the Word file.' : 'Drawn by you. Type and text taken from the slide.'}; }
   else if (imgArea > area(box) * 0.3 || !its.length) r = {kind: 'img', text: '', skip: false, note: 'Drawn by you. Exported as a picture of this area.'};
   else {
     const lines = toLines(its), t = findTables(lines, pg)[0];
@@ -2709,11 +2780,11 @@ const dlg = $('#exportDlg');
 $('#exportBtn').onclick = () => { let m = 'word'; try { const d = localStorage.getItem('pdf2word:exDefault') || 'last'; m = d === 'last' ? localStorage.getItem('pdf2word:exType') || 'word' : d; } catch {} openExport(m); };
 $('#exType').addEventListener('change', () => { const m = $('#exType').value; try { localStorage.setItem('pdf2word:exType', m); } catch {} openExport(m); });
 function openExport(mode){
-  if (mode === 'pdf' && state.slides) mode = 'word';
+  if (mode === 'pdf' && (state.slides || state.docx)) mode = 'word';
   const reopen = dlg.open;
   dlg.dataset.mode = mode;
-  $('#exType').value = mode; $('#exType').options[1].disabled = !!state.slides;
-  $('#exTypeHint').textContent = state.slides ? 'Tagged PDF is for PDF files, so it is not offered for PowerPoint.' : mode === 'pdf' ? '' : '';
+  $('#exType').value = mode; $('#exType').options[1].disabled = !!(state.slides || state.docx);
+  $('#exTypeHint').textContent = state.slides ? 'Tagged PDF is for PDF files, so it is not offered for PowerPoint.' : state.docx ? 'Tagged PDF is for PDF files, so it is not offered for Word.' : mode === 'pdf' ? '' : '';
   $('#exTitle').textContent = 'Export';
   $('#doExport').textContent = mode === 'pdf' ? 'Create tagged PDF' : 'Create Word file';
   $('#docTitle').previousElementSibling.textContent = mode === 'pdf' ? 'Document title (shown in the PDF reader\'s title bar)' : 'Document title (saved in the Word file properties)';
@@ -4545,7 +4616,7 @@ $('#formFind').onclick = () => {
   const all = $('#formScope').value === 'all', pages = all ? state.pages : [cur()];
   commit(all ? 'Found form fields on all pages' : 'Found form fields'); let n = 0, m = 0;
   taken = new Set();
-  pages.forEach(pg => { if (pg.slide) return; m += addPdfFields(state.pages.indexOf(pg)); const list = findFields(pg); list.forEach(r => taken.add(r.f.name)); addFields(pg, list); n += list.length; });
+  pages.forEach(pg => { if (pg.slide || pg.docx) return; m += addPdfFields(state.pages.indexOf(pg)); const list = findFields(pg); list.forEach(r => taken.add(r.f.name)); addFields(pg, list); n += list.length; });
   taken = null;
   render(); formRows();
   $('#formMsg').textContent = n || m ? `${n ? `Found ${n} new field${n > 1 ? 's' : ''}.` : ''}${m ? ` ${m} field${m > 1 ? 's' : ''} already in the PDF added to the reading order.` : ''} Check each one: its type, name, tooltip and whether it is required. Undo takes them all away.`.trim()

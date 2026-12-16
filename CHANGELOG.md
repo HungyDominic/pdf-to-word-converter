@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.18 (2026-12-16)
+
+- Word (.docx) files can be opened, auto tagged from Word's styles, and exported as a new, clean accessible Word file.
+
 ## 1.0.17 (2026-12-16)
 - Side panel sections fold up (remembered). Fixed the window scrolling so the header and toolbar no longer slide out of view.
 
