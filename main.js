@@ -47,11 +47,38 @@ function createWindow(){
 
 // Help menu items open the page's own manual, shortcut list and Settings
 const pageCall = fn => win && win.webContents.executeJavaScript(`window.${fn} && window.${fn}()`).catch(() => {});
+// the page's own buttons and windows, so the menu bar and the page always do the same thing
+const pageClick = sel => win && win.webContents.executeJavaScript(`(b => b && !b.disabled && b.click())(document.querySelector(${JSON.stringify(sel)}))`).catch(() => {});
+const item = (label, run) => ({label, click: run});
 const template = [
-  {label: 'File', submenu: [{label: 'Open file…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: () => pageCall('openFileDialog')}, {type: 'separator'}, {role: 'quit', label: 'Exit'}]},
-  {label: 'Edit', submenu: [{role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
-  {label: 'View', submenu: [{role: 'reload'}, {role: 'resetZoom'}, {role: 'zoomIn'}, {role: 'zoomOut'}, {type: 'separator'}, {role: 'togglefullscreen'}, {role: 'toggleDevTools'}]},
-  {label: 'Help', submenu: [{label: 'User manual', click: () => pageCall('openManual')}, {label: 'Keyboard shortcuts', click: () => pageCall('showKeys')}, {label: 'Settings', click: () => pageCall('openSettings')}, {label: 'Welcome tour', click: () => pageCall('startTour')}, {label: 'Report a problem…', click: () => pageCall('openReport')}, {type: 'separator'}, {label: 'Check for updates', click: () => checkUpdates(true)}, {label: 'About', click: () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nEverything runs on this computer. Nothing is uploaded.'})}]}
+  {label: 'File', submenu: [
+    {label: 'Open file…', accelerator: 'CmdOrCtrl+O', registerAccelerator: false, click: () => pageCall('openFileDialog')},
+    item('Export…', () => pageClick('#exportBtn')),
+    {type: 'separator'}, item('Settings…', () => pageCall('openSettings')),
+    {type: 'separator'}, {role: 'quit', label: 'Exit'}]},
+  {label: 'Edit', submenu: [
+    item('Undo last change', () => pageClick('#undoBtn')), item('Redo', () => pageClick('#redoBtn')),
+    {type: 'separator'}, {role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'},
+    {type: 'separator'}, item('Delete selected block', () => pageCall('deleteSelected'))]},
+  {label: 'View', submenu: [
+    item('Page view', () => pageClick('[data-view="page"]')), item('Word view', () => pageClick('[data-view="word"]')),
+    {type: 'separator'}, item('Zoom in on the page', () => pageClick('#zoomIn')), item('Zoom out on the page', () => pageClick('#zoomOut')), item('Fit page to window', () => pageClick('#zoomFit')),
+    {type: 'separator'}, item('Previous page', () => pageClick('#prev')), item('Next page', () => pageClick('#next')),
+    {type: 'separator'}, item('Customize layout…', () => pageCall('openLayout')),
+    {label: 'Interface size', submenu: [{role: 'resetZoom', label: 'Normal size'}, {role: 'zoomIn', label: 'Bigger'}, {role: 'zoomOut', label: 'Smaller'}]},
+    {role: 'togglefullscreen', label: 'Full screen'},
+    {type: 'separator'}, {role: 'reload', label: 'Reload'}, {role: 'toggleDevTools', label: 'Developer tools'}]},
+  {label: 'Tools', submenu: [
+    item('Auto tag page', () => pageClick('#tagPage')), item('Auto tag all pages', () => pageClick('#tagAll')),
+    item('Auto order page', () => pageClick('#autoPage')), item('Auto order all pages', () => pageClick('#autoAll')),
+    {type: 'separator'}, item('Read text (OCR)…', () => pageClick('#ocrBtn')), item('Verify text…', () => pageClick('#verifyBtn')),
+    {type: 'separator'}, item('Link notes…', () => pageClick('#refsBtn')), item('Cross-references…', () => pageClick('#xrefBtn')),
+    {type: 'separator'}, item('Form fields…', () => pageClick('#formsBtn')), item('Fix capitals…', () => pageClick('#capsBtn'))]},
+  {label: 'Help', submenu: [
+    item('User manual', () => pageCall('openManual')), item('Keyboard shortcuts', () => pageCall('showKeys')), item('Welcome tour', () => pageCall('startTour')),
+    {type: 'separator'}, item('Report a problem…', () => pageCall('openReport')),
+    {type: 'separator'}, item('Check for updates', () => checkUpdates(true)),
+    item('About DocuA11y', () => dialog.showMessageBox(win, {title: 'About', message: 'DocuA11y', detail: 'Version ' + app.getVersion() + '\nYour documents stay on this computer.'}))]}
 ];
 
 // release notes come from GitHub as HTML or Markdown; show them as plain text in the update box

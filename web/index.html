@@ -885,7 +885,6 @@ body.resizing{cursor:col-resize;user-select:none}
     <img class="logo" src="logo-128.png" alt="" width="32" height="32">
     <div class="bt">
       <h1>DocuA11y <span>accessibility converter</span></h1>
-      <p><svg class="ic"><use href="#i-lock"/></svg>Files stay on this computer. Nothing is uploaded.</p>
     </div>
   </div>
   <span class="fname" id="fileName" hidden></span>
@@ -970,14 +969,13 @@ body.resizing{cursor:col-resize;user-select:none}
     <div class="drop" id="drop">
       <svg class="dropic" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 6h22l12 12v40H16z" fill="var(--bg)" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M38 6v12h12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M33 26v20M25 38l8 8 8-8" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h2>Drop a file to start</h2>
-      <p class="fmts" aria-label="Accepted files"><span>PDF</span><span>PowerPoint .pptx</span><span>PNG</span><span>JPEG</span><span>TIFF</span><span>more pictures</span></p>
+      <p class="fmts" aria-label="Accepted files"><span>PDF</span><span>PPTX</span><span>PNG</span><span>JPG</span><span>TIFF</span><span>GIF</span><span>BMP</span><span>WebP</span></p>
       <ol class="steps"><li><b>Tag</b> the blocks on each page</li><li><b>Order</b> them for screen readers</li><li><b>Export</b> to Word or tagged PDF</li></ol>
       <div class="row" style="justify-content:center">
         <button type="button" class="go" id="dropOpen"><svg class="ic"><use href="#i-open"/></svg>Choose a file</button>
         <button type="button" id="sampleBtn">Try the sample report</button>
         <button type="button" id="sampleDeckBtn">Try the sample slides</button>
       </div>
-      <p class="hint">Pictures open as scanned pages, ready for OCR. Choose several at once to make one document.</p>
       <p class="status" id="loadStatus" role="status"></p>
       <div class="loadbar" id="loadBar" hidden><div class="loadfill" id="loadFill"></div></div>
       <section class="recent" id="recent" aria-labelledby="recentT" hidden>
@@ -1016,7 +1014,6 @@ body.resizing{cursor:col-resize;user-select:none}
     <div class="card" id="detail" data-ps="detail"></div>
     <div class="card" id="orderCard" data-ps="order">
       <h2>Reading order, page <span id="pgNum">1</span></h2>
-      <p class="hint">Numbered blocks go into Word in this order. Dashed blocks are left out.</p>
       <ol class="order" id="orderList"></ol>
     </div>
     <details class="card keycard" id="keyCard" data-ps="key">
@@ -1098,7 +1095,6 @@ body.resizing{cursor:col-resize;user-select:none}
       <p class="status" id="edSel" aria-live="polite"></p>
       <div class="edwrap" id="edGrid"></div>
       <p class="hint" id="edNote"></p>
-      <p class="hint">Shortcuts: Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save, 1 to 7 picture tools, G grid, Esc cancels a line you are placing, arrow keys move between cells, Shift+click or Shift+arrows select more cells.</p>
     </section>
   </div>
 </dialog>
@@ -1144,7 +1140,6 @@ body.resizing{cursor:col-resize;user-select:none}
           <textarea id="liText" rows="8" spellcheck="true"></textarea>
           <div class="row"><button type="button" id="liUseText">Use this text</button></div>
         </div></details>
-      <p class="hint">Shortcuts: Alt+→ or Ctrl+] indent, Alt+← or Ctrl+[ outdent, Alt+↑ and Alt+↓ move an item, Alt+P makes a row a paragraph of the item above (no number), ↑ and ↓ go between items, Enter adds an item below, Backspace on an empty item removes it, Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save.</p>
     </section>
   </div>
 </dialog>
@@ -1152,7 +1147,7 @@ body.resizing{cursor:col-resize;user-select:none}
 <dialog id="xrefDlg" aria-labelledby="xrT">
   <div class="in">
     <h2 id="xrT">Cross-references</h2>
-    <p class="hint" style="margin:0">Turns words like "(chapter 3)", "see Table 2" or "page 12" into links to that place in the Word file. Each one found is matched to a heading, table title, caption or page. Check where each one goes, change any that are wrong, then press Link.</p>
+    <p class="hint" style="margin:0">Links phrases like "see Table 2" or "page 12" to that place. Check each one, then press Link.</p>
     <div class="row between"><b id="xrCount" role="status"></b></div>
     <ul class="capsList" id="xrList" aria-labelledby="xrCount"></ul>
     <details id="xrMine"><summary>Link other words</summary>
@@ -1173,7 +1168,6 @@ body.resizing{cursor:col-resize;user-select:none}
     <div id="refsProb" class="lprob ok" role="status"></div>
     <div class="card" id="refsLists" style="display:flex;flex-direction:column;gap:4px"></div>
     <details id="refsAllBox"><summary id="refsAllSum">See every link</summary>
-      <p class="hint" style="margin:6px 0">Each row shows the words before the reference, and the note it opens. Go takes you to the note on its page.</p>
       <ul class="capsList" id="refsAll"></ul>
     </details>
     <details id="refsFind"><summary id="refsFindSum">Find references that are not linked yet</summary>
@@ -1187,14 +1181,13 @@ body.resizing{cursor:col-resize;user-select:none}
           <label class="chk"><input type="checkbox" id="rfBr" checked> Numbers in square brackets, like [3] or [3, 4]</label>
           <label class="chk"><input type="checkbox" id="rfPa"> Numbers in round brackets, like (3)</label>
           <label class="chk"><input type="checkbox" id="rfPl"> Plain numbers stuck to the end of a word or sentence, like "recovery.3"</label>
-          <p class="hint" style="margin:0">Only numbers that match a note are offered. Plain numbers must also run roughly in order, so years and amounts are skipped.</p>
         </fieldset>
         <div class="row between"><b id="refsCount" role="status"></b><div class="row"><button type="button" class="sm" id="refsAll2">Select all</button><button type="button" class="sm" id="refsNone">Select none</button></div></div>
         <ul class="capsList" id="refsList" aria-labelledby="refsCount"></ul>
         <div class="row"><button type="button" class="go" id="refsApply">Link selected</button></div>
       </div>
     </details>
-    <p class="hint" style="margin:0">On the page, linked references have a green ring and unlinked ones a red dashed ring. Click a green ring to jump to its note.</p>
+    <p class="hint" style="margin:0">On the page: green ring = linked, red dashed ring = not linked.</p>
     <div class="row"><button type="button" id="refsClose">Close</button></div>
   </div>
 </dialog>
@@ -1202,7 +1195,7 @@ body.resizing{cursor:col-resize;user-select:none}
 <dialog id="formDlg" class="wide" aria-labelledby="formT">
   <div class="in">
     <h2 id="formT">Form fields</h2>
-    <p class="hint" style="margin:0">Fillable fields go into the tagged PDF, each in the reading order right after its label, with a unique name, a tooltip screen readers say, and required or optional set. Word export leaves them out.</p>
+    <p class="hint" style="margin:0">Fields go into the tagged PDF only, not Word.</p>
     <div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
       <div><label for="formScope">Find fields on</label><select id="formScope"><option value="page">This page</option><option value="all">All pages</option></select></div>
       <button type="button" class="go" id="formFind">Find form fields</button>
@@ -1218,7 +1211,7 @@ body.resizing{cursor:col-resize;user-select:none}
 <dialog id="capsDlg" aria-labelledby="capsT">
   <div class="in">
     <h2 id="capsT">Fix ALL CAPS text</h2>
-    <p class="hint" style="margin:0">Finds text written in capitals and changes it to normal capitals. Words in the "keep in capitals" box stay as they are. Nothing changes until you press Apply, and Undo brings it back.</p>
+    <p class="hint" style="margin:0">Changes ALL CAPS text to normal capitals. Words in "keep in capitals" stay as they are.</p>
     <div class="row" style="align-items:flex-end;gap:14px">
       <div><label for="capsScope">Look on</label><select id="capsScope"><option value="page">This page</option><option value="all">All pages</option></select></div>
       <div><label for="capsStyle">Change to</label><select id="capsStyle"><option value="title">Title Case (Each Main Word Capitalized)</option><option value="sentence">Sentence case (only the first word)</option></select></div>
@@ -1226,7 +1219,7 @@ body.resizing{cursor:col-resize;user-select:none}
     <label class="chk"><input type="checkbox" id="capsSmall" checked> Keep small words lowercase in titles (a, an, the, and, of, in, to, for…)</label>
     <div><label for="capsKeep">Keep in capitals (acronyms), separated by commas</label>
       <textarea id="capsKeep" rows="2"></textarea>
-      <p class="hint" style="margin:2px 0 0">Filled in from the acronyms found in your PDF, such as words already written in capitals inside ordinary sentences. Add or remove any, and the preview updates.</p></div>
+</div>
     <div class="row between"><b id="capsCount" role="status"></b><div class="row"><button type="button" class="sm" id="capsAll">Select all</button><button type="button" class="sm" id="capsNone">Select none</button></div></div>
     <ul class="capsList" id="capsList" aria-labelledby="capsCount"></ul>
     <div class="row"><button type="button" class="go" id="capsApply">Apply to selected</button><button type="button" id="capsCancel">Cancel</button></div>
@@ -1236,7 +1229,7 @@ body.resizing{cursor:col-resize;user-select:none}
 <dialog id="ocrRunDlg" aria-labelledby="ocrRunT">
   <form class="in" id="ocrRunForm" method="dialog" novalidate>
     <h2 id="ocrRunT">Read text (OCR)</h2>
-    <p class="hint" style="margin:0">Reads the words in scanned pages so they become real text that you can tag, order and export, just like any other page. It runs on this computer and nothing is uploaded. It takes a few seconds a page.</p>
+    <p class="hint" style="margin:0">Turns scanned pages into real text. Runs on this computer, a few seconds a page.</p>
     <fieldset class="rangeBox"><legend>Pages to read</legend>
       <label class="chk"><input type="radio" name="ocrScope" value="cur" checked> <span id="ocrCurTxt">This page</span></label>
       <label class="chk"><input type="radio" name="ocrScope" value="scanned"> <span id="ocrScanTxt">Scanned pages</span></label>
@@ -1788,7 +1781,7 @@ body.resizing{cursor:col-resize;user-select:none}
       <label><input type="radio" name="theme" value="light"><span class="sw l" aria-hidden="true"></span>Light</label>
       <label><input type="radio" name="theme" value="dark"><span class="sw d" aria-hidden="true"></span>Dark</label>
     </div>
-    <p class="hint" id="themeHint">Match my computer follows your Windows setting and changes with it.</p>
+    <p class="hint" id="themeHint" hidden></p>
     <h3 class="sethead">Display</h3>
     <div class="setgrid">
       <label for="setTextSize">Text size</label>
@@ -1804,7 +1797,7 @@ body.resizing{cursor:col-resize;user-select:none}
       <label for="setSaveDir" class="deskOnly">Save files in</label>
       <input type="text" id="setSaveDir" class="deskOnly" placeholder="~/Downloads" spellcheck="false">
     </div>
-    <p class="hint deskOnly">The folder is made if it isn't there. Existing files are never replaced.</p>
+    
     <h3 class="sethead">Start screen</h3>
     <label class="chk"><input type="checkbox" id="setRecent" checked> Show recent files</label>
     </div></div>
@@ -1827,7 +1820,7 @@ body.resizing{cursor:col-resize;user-select:none}
     </section>
     <section class="laycol" aria-labelledby="layTbT">
       <h3 class="sethead" id="layTbT">Toolbar</h3>
-      <p class="hint">Drag a row, or use the arrows, to move a button. Untick to hide it. Hidden buttons still work with their shortcuts.</p>
+      <p class="hint">Drag or use the arrows to move. Untick to hide.</p>
       <ul class="laylist" id="layTb" aria-labelledby="layTbT"></ul>
       <div class="row"><button type="button" class="sm ghost" id="layAddSep">Add a divider line</button></div>
     </section>
@@ -1883,12 +1876,12 @@ body.resizing{cursor:col-resize;user-select:none}
           <button type="button" class="sm" id="repAdd"><svg class="ic"><use href="#i-open"/></svg>Add pictures</button>
           <button type="button" class="sm" id="repShot" hidden><svg class="ic"><use href="#i-scan"/></svg>Capture the app window</button>
         </div>
-        <p class="hint">You can also paste a picture here with Ctrl+V. Screenshots show whatever is on screen, so check them before sending.</p>
+        <p class="hint">Or paste one with Ctrl+V.</p>
         <ul class="reppics" id="repPics" aria-labelledby="repPicT"></ul>
         <input type="file" id="repFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="sr" tabindex="-1" aria-hidden="true">
         <label class="chk"><input type="checkbox" id="repTech" checked> Include technical details</label>
         <details class="repdet"><summary>See what's included</summary><pre id="repTechText"></pre></details>
-        <p class="hint repprivacy">Your report, email and pictures go to the DocuA11y team's private ticket list. Your document itself is never sent.</p>
+        <p class="hint repprivacy">Your document is never sent.</p>
       </div>
     </div>
     <div id="repDone" class="repdone" hidden role="status"></div>
@@ -1916,7 +1909,7 @@ body.resizing{cursor:col-resize;user-select:none}
     <div class="card" style="display:flex;flex-direction:column;gap:6px">
       <label for="docLang">Document language</label>
       <select id="docLang"></select>
-      <span class="hint" id="docLangHint">Screen readers use this to pick the right voice and pronunciation. A block in another language can have its own language in the side panel.</span>
+      <span class="hint" id="docLangHint"></span>
     </div>
     <fieldset id="rangeBox">
       <legend id="rangeLegend">Pages to export</legend>
@@ -1925,12 +1918,12 @@ body.resizing{cursor:col-resize;user-select:none}
       <label class="chk"><input type="radio" name="exRange" value="custom"> Custom pages</label>
       <div id="rgCustomRow" style="display:flex;flex-direction:column;gap:4px;margin-inline-start:26px">
         <input type="text" id="rgCustom" spellcheck="false" placeholder="for example 1-5, 8, 11-13" aria-describedby="rgHint">
-        <span class="hint" id="rgHint">PDF page numbers (the page box in the toolbar), not print numbers. Separate with commas; use a dash for a range.</span>
+        <span class="hint" id="rgHint">PDF page numbers, like 1-5, 8</span>
       </div>
     </fieldset>
     </div><div class="exCol">
     <div class="card pdfOnly" style="display:flex;flex-direction:column;gap:6px">
-      <p class="hint" style="margin:0">The PDF keeps its exact look. Tags come from your blocks: their reading order, headings, paragraphs, lists, tables (with header cells and scope), and images with alt text. Anything outside a block, and blocks set to leave out or decorative, become background (artifacts) that screen readers skip. Any tags already in the PDF are replaced.</p>
+      <p class="hint" style="margin:0">Keeps the exact look. Anything outside a block becomes background. Existing tags are replaced.</p>
       <label class="chk"><input type="checkbox" id="pdfMarks" checked> Add bookmarks from the headings</label>
       <label class="chk"><input type="checkbox" id="pdfFonts" checked> Embed fonts the PDF uses but does not carry (PDF/UA needs every font inside the file)</label>
       <div class="row" style="align-items:center"><button type="button" id="pdfFontPick" class="sm">Add font files…</button><span class="hint" id="pdfFontHint"></span></div>
@@ -1956,7 +1949,7 @@ body.resizing{cursor:col-resize;user-select:none}
     <div class="card" id="saveBox" hidden style="display:flex;flex-direction:column;gap:6px">
       <label for="saveDir" id="saveDirLbl">Save the Word file in this folder</label>
       <input type="text" id="saveDir" spellcheck="false" placeholder="~/Downloads">
-      <span class="hint">For example ~/Downloads or C:\Users\you\Documents\Remediated. The folder is made if it is not there, an existing file is never replaced (a number is added to the name), and the tool remembers the folder for next time.</span>
+      <span class="hint">Existing files are never replaced.</span>
     </div>
     <div id="checks"></div>
     <p class="status" id="exStatus" role="status"></p>
