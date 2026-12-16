@@ -663,6 +663,26 @@ header.top,#toolbar,#side,#drop,dialog:not(.full),.menu,#tour,#toasts{zoom:var(-
 dialog.full{zoom:var(--uiz);width:calc(97vw / var(--uiz));height:calc(94vh / var(--uiz));max-height:calc(94vh / var(--uiz))}
 html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce){html:not(.motion) *,html:not(.motion) *::before,html:not(.motion) *::after{animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}}
+
+/* form fields */
+svg.mode-field,svg.mode-field .r{cursor:crosshair}
+svg .comb{stroke:var(--c);stroke-width:1;stroke-dasharray:2 2;vector-effect:non-scaling-stroke;fill:none;pointer-events:none}
+svg .pf rect{fill:#e8590c;fill-opacity:.06;stroke:#e8590c;stroke-width:1.4;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;cursor:pointer}
+svg .pf:hover rect{fill-opacity:.2}
+svg.mode-order .pf,svg.mode-draw .pf,svg.mode-cut .pf{pointer-events:none}
+dialog#formDlg{width:min(1120px,96vw);max-width:96vw}
+.formTbl select{min-width:7.6em}
+.formTbl td:nth-child(3){width:26%}
+.formTbl td:nth-child(4){width:34%}
+.formWrap{max-height:52vh;overflow:auto;border:1px solid var(--line,#d6dbe3);border-radius:8px}
+.formTbl{border-collapse:collapse;width:100%;font-size:13px}
+.formTbl th,.formTbl td{padding:5px 7px;border-bottom:1px solid var(--line,#e3e7ee);text-align:start;vertical-align:top}
+.formTbl thead th{position:sticky;top:0;background:light-dark(#f4f6fa,#1e2430);z-index:1}
+.formTbl input[type=text]{width:100%;min-width:9em}
+.formTbl tr.bad td:first-child{box-shadow:inset 3px 0 0 #c62828}
+.formTbl tr.off{opacity:.55}
+.hint.bad{color:light-dark(#b3261e,#ff8a80)}
+.fpos summary{cursor:pointer;font-weight:600;margin:6px 0}
 </style>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 </head>
@@ -699,6 +719,7 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17.2h.01"/></symbol>
+  <symbol id="i-field" viewBox="0 0 24 24"><path d="M3 7h18v10H3zM7 10v4M6 10h2M6 14h2"/></symbol>
   <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4M12 7.5V12l3 2"/></symbol>
 </svg>
 <div id="splash" aria-hidden="true"><div class="splin"><img src="logo-128.png" alt="" width="88" height="88"><b>DocuA11y</b><span>accessibility converter</span><i class="splbar"></i></div></div>
@@ -736,6 +757,7 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
     <button type="button" data-mode="draw" aria-pressed="false" title="Draw a box around content (B)"><svg class="ic"><use href="#i-box"/></svg><span class="lbl">Draw box</span></button>
     <button type="button" data-mode="cut" aria-pressed="false" title="Cut a shape around content (S)"><svg class="ic"><use href="#i-cut"/></svg><span class="lbl">Cut shape</span></button>
     <button type="button" data-mode="order" aria-pressed="false" title="Click blocks in reading order (O)"><svg class="ic"><use href="#i-order"/></svg><span class="lbl">Click to order</span></button>
+    <button type="button" data-mode="field" aria-pressed="false" title="Add fillable form fields (F)"><svg class="ic"><use href="#i-field"/></svg><span class="lbl">Form field</span></button>
   </div>
   <span class="sep" aria-hidden="true"></span>
   <div class="grp split" role="group" aria-label="Auto tag">
@@ -758,6 +780,8 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
     <hr><p class="mh">Links</p>
     <button type="button" id="refsBtn" role="menuitem"><svg class="ic"><use href="#i-note"/></svg><span>Link notes<small>Connect note numbers to their notes</small></span></button>
     <button type="button" id="xrefBtn" role="menuitem"><svg class="ic"><use href="#i-link"/></svg><span>Cross-references<small>Link "see Table 2", "page 12" and more</small></span></button>
+    <hr><p class="mh">Forms</p>
+    <button type="button" id="formsBtn" role="menuitem"><svg class="ic"><use href="#i-field"/></svg><span>Form fields<small>Find fields, check names, tooltips, required</small></span></button>
     <hr><p class="mh">Text</p>
     <button type="button" id="capsBtn" role="menuitem"><svg class="ic"><use href="#i-case"/></svg><span>Fix capitals<small>ALL CAPS to normal case, acronyms kept</small></span></button>
   </div>
@@ -1015,6 +1039,22 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
   </div>
 </dialog>
 
+<dialog id="formDlg" class="wide" aria-labelledby="formT">
+  <div class="in">
+    <h2 id="formT">Form fields</h2>
+    <p class="hint" style="margin:0">Fillable fields go into the tagged PDF, each in the reading order right after its label, with a unique name, a tooltip screen readers say, and required or optional set. Word export leaves them out.</p>
+    <div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap">
+      <div><label for="formScope">Find fields on</label><select id="formScope"><option value="page">This page</option><option value="all">All pages</option></select></div>
+      <button type="button" class="go" id="formFind">Find form fields</button>
+      <button type="button" id="formFix">Fill in missing names and tooltips</button>
+    </div>
+    <p class="hint" id="formMsg" role="status" style="margin:0"></p>
+    <p id="formSum" role="status" style="margin:0;font-weight:600"></p>
+    <div class="scroll formWrap"><table class="formTbl"><thead><tr><th scope="col">Page</th><th scope="col">Type</th><th scope="col">Name (unique ID)</th><th scope="col">Tooltip</th><th scope="col">Answer</th><th scope="col"><span class="sr">Go and problems</span></th></tr></thead><tbody id="formList"></tbody></table></div>
+    <div class="row"><button type="button" id="formClose">Close</button></div>
+  </div>
+</dialog>
+
 <dialog id="capsDlg" aria-labelledby="capsT">
   <div class="in">
     <h2 id="capsT">Fix ALL CAPS text</h2>
@@ -1210,6 +1250,7 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
     <dt>Draw box (<kbd data-act="draw"></kbd>)</dt><dd>Drag a box around content to make a new block. The tool guesses the type from what's inside: text, a table, a list, a poem or a formula.</dd>
     <dt>Cut shape (<kbd data-act="cut"></kbd>)</dt><dd>For content that isn't a rectangle. Click points around it, or hold the mouse and draw freehand. Press Enter to finish, or Backspace to remove the last point. Angled text inside is levelled out. A ✂ handle on a block also lets you reshape it.</dd>
     <dt>Click to order (<kbd data-act="order"></kbd>)</dt><dd>Click the blocks one by one in the order a screen reader should read them.</dd>
+    <dt>Form field (<kbd data-act="field"></kbd>)</dt><dd>Add fillable form fields: click a printed box or line, or drag a box. See <a href="#man-forms">Fillable forms</a>.</dd>
   </dl>
   <p>Press <b>Esc</b> to go back to Select at any time.</p>
 </section>
@@ -1377,11 +1418,43 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
   </ul>
 </section>
 
+<section id="man-forms">
+  <h2>Fillable forms</h2>
+  <p>Form fields are the boxes people type into, tick or choose from. They go into the <b>tagged PDF</b>, fillable in Acrobat, Reader and other PDF readers, with everything a screen reader needs. Word export leaves them out.</p>
+  <h3>Forms that already have fields</h3>
+  <ul>
+    <li>Fields already in the PDF show as <b>dashed orange outlines</b>. Click one to add it to the reading order, or press <b>Auto tag page</b>, which places every field right after its label.</li>
+    <li>A field taken out of the reading order stays in the PDF. To delete it from the PDF, select it and tick <b>Remove this field from the PDF</b>.</li>
+  </ul>
+  <h3>Printed forms with no fields</h3>
+  <ul>
+    <li><b>Tools, Form fields, Find form fields</b> looks for blanks to fill in: lines to write on, empty boxes, rows of comb boxes, small squares (checkboxes), small circles (radio buttons) and runs of underscores. Each one becomes a field, named and labelled from the words next to it. Undo takes them all away.</li>
+    <li>The <b>Form field</b> tool (<kbd data-act="field"></kbd>) adds fields by hand. Click a printed box or line to make it a field that fits it exactly, or drag a box anywhere.</li>
+  </ul>
+  <h3>Setting up each field</h3>
+  <p>Select a field to see its settings in the side panel:</p>
+  <ul>
+    <li><b>Field type:</b> text box, checkbox, radio button, dropdown list, list box or signature.</li>
+    <li><b>Field name (unique ID):</b> the name the form's data is saved under. Every field needs its own name. The tool warns you straight away about a name another field already uses. <b>Name it from the label</b> makes one like <i>date_of_birth</i>. Radio buttons in one group share a group name.</li>
+    <li><b>Tooltip:</b> what screen readers say when someone reaches the field. Say what to enter and any format, like "Phone number, 10 digits". <b>Use the label</b> copies the printed words next to the field.</li>
+    <li><b>Required</b> or <b>Optional</b>. Screen readers say "required", and PDF readers check required fields before a form is submitted. A label with an asterisk (*) is set to required automatically.</li>
+    <li><b>Read only:</b> people can see the field but not change it.</li>
+    <li>Text boxes: <b>Several lines</b>, a <b>Character limit</b>, and <b>Comb</b>. A comb field spreads the characters one per box, like 8 boxes for a date written MMDDYYYY. <b>Count the printed boxes</b> sets the comb to the number of boxes printed on the page, so the characters land in the boxes.</li>
+    <li>Checkboxes: the value saved when ticked. Radio buttons: <b>This button's choice</b>, which screen readers say with the group's question, like "Do you already have a card? Yes".</li>
+    <li>Dropdowns and list boxes: the choices, one per line. Write "Shown text | saved value" to save a different value from the one shown.</li>
+    <li><b>Size and position</b> moves or resizes the field in points. <b>Fit to the printed box or line</b> snaps it back to the page.</li>
+  </ul>
+  <h3>Checking every field at once</h3>
+  <p><b>Tools, Form fields</b> lists every field in the document with its page, type, name, tooltip and Required or Optional. You can edit them right in the list. Fields with a problem are marked red, and <b>Fill in missing names and tooltips</b> fixes the easy ones from the labels. The Ready to export card lists the same problems: missing tooltips, duplicate names, comb fields with no limit or the wrong number of boxes, dropdowns with no choices, radio buttons alone in a group, and fields not in the reading order.</p>
+  <h3>What goes into the tagged PDF</h3>
+  <p>Each field gets a Form tag in the reading order right after its label, so the Tab key moves through the form in the same order a screen reader reads it. The tooltip, name, required, read only, comb and character limit, choices and position are all saved in the field. Fonts the fields need are embedded, so the form still passes PDF/UA checks.</p>
+</section>
+
 <section id="man-ready">
   <h2>Ready to export checklist</h2>
   <p>The <b>Ready to export</b> card at the top of the side panel checks the whole document as you work. Its badge shows how much is left: red for things to fix, yellow for things to check, and green <b>Ready</b> when everything checks out.</p>
   <ul>
-    <li><b>To fix</b> (red): images with no alt text, tables with no header cells, scanned pages with no text, and documents with no headings.</li>
+    <li><b>To fix</b> (red): images with no alt text, tables with no header cells, scanned pages with no text, documents with no headings, and form fields with no tooltip, a name another field uses, or not in the reading order.</li>
     <li><b>To check</b> (yellow): pages with no blocks yet, headings that skip a level or don't start at Heading 1, formulas not checked, and OCR words not verified.</li>
     <li><b>Suggestions</b> (grey): tables with no description.</li>
   </ul>

@@ -18,6 +18,7 @@ const KINDS = {
   notes:{label:'Notes (footnotes or endnotes)', short:'NOTES', c:'#795548'},
   poem:{label:'Poem (keeps lines and stanzas)', short:'POEM', c:'#ad1457'},
   math:{label:'Math formula', short:'MATH', c:'#0d47a1'},
+  field:{label:'Form field (fillable)', short:'FIELD', c:'#e8590c'},
 };
 const BULLET = /^\s*([•◦▪▫●○■□‣⁃∙·\-–—*]||||)\s*/;
 const NUMBER = /^\s*(\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\(?[ivxIVX]{1,4}[.)])\s+/;
@@ -148,13 +149,13 @@ async function parsePage(n){
     }
     items.push(item);
   }
-  return {n, w: vp.width, h: vp.height, items, images: findImages(ops, vp), rules: findRules(ops, vp), regions: []};
+  return {n, w: vp.width, h: vp.height, items, images: findImages(ops, vp), rules: findRules(ops, vp), regions: [], fields: await readFields(page, vp)};
 }
 
 /* Ruling lines (table borders and cell dividers) drawn as vector paths. */
 function findRules(ops, vp){
   const O = P.OPS, U = P.Util;
-  let ctm = [1,0,0,1,0,0]; const stack = []; const h = [], v = [];
+  let ctm = [1,0,0,1,0,0]; const stack = []; const h = [], v = [], circ = [];
   const strokes = new Set([O.stroke, O.closeStroke, O.fillStroke, O.eoFillStroke, O.closeFillStroke, O.closeEOFillStroke]);
   const pt = (x, y) => { const m = U.transform(vp.transform, ctm); return [m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]]; };
   const seg = (a, b) => {
@@ -170,6 +171,11 @@ function findRules(ops, vp){
     else if (fn === O.paintFormXObjectEnd) ctm = stack.pop() || ctm;
     else if (fn === O.constructPath) {
       const sub = a[0], args = a[1]; let k = 0, curP = null, start = null;
+      { // small round shapes (circles drawn with curves) are radio buttons on printed forms
+        let curves = 0, q = 0; const xs = [], ys = []; for (const op of sub) { const n = op === O.rectangle ? 4 : op === O.moveTo || op === O.lineTo ? 2 : op === O.curveTo ? 6 : op === O.curveTo2 || op === O.curveTo3 ? 4 : 0; if (op === O.curveTo || op === O.curveTo2 || op === O.curveTo3) curves++;
+          if (op !== O.rectangle) for (let j = 0; j < n; j += 2) { const pp = pt(args[q + j], args[q + j + 1]); xs.push(pp[0]); ys.push(pp[1]); } q += n; }
+        if (curves >= 3 && xs.length) { const bx = Math.min(...xs), by = Math.min(...ys), bw = Math.max(...xs) - bx, bh = Math.max(...ys) - by; if (bw >= 5 && bw <= 22 && Math.abs(bw - bh) < 2.5 && !circ.some(c => Math.abs(c.x - bx) < 1 && Math.abs(c.y - by) < 1)) circ.push({x: bx, y: by, w: bw, h: bh}); }
+      }
       const stroked = strokes.has(ops.fnArray[i + 1]);
       // a clipping box (re W n) is never drawn, so it is not a table line
       if ([O.clip, O.eoClip, O.endPath].includes(ops.fnArray[i + 1])) continue;
@@ -190,7 +196,7 @@ function findRules(ops, vp){
       }
     }
   }
-  return {h, v};
+  return {h, v, c: circ};
 }
 
 function findImages(ops, vp){
@@ -396,7 +402,7 @@ function noteRange(notes){
 /* the whole document in reading order, so a reference can find "its" notes list: the next one after it that has that number */
 function docFlow(){
   const flow = [];
-  state.pages.forEach((pg, pi) => pg.regions.forEach(r => { if (!r.skip && !(r.kind === 'img')) flow.push({r, pi}); }));
+  state.pages.forEach((pg, pi) => pg.regions.forEach(r => { if (!r.skip && !(r.kind === 'img') && r.kind !== 'field') flow.push({r, pi}); }));
   return flow;
 }
 function noteTargets(flow){
@@ -955,10 +961,11 @@ function render(){
         : `<rect class="r${dim ? ' skip' : ''}${r.id === state.sel ? ' sel' : ''}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"></rect>`}
       ${num ? `<g class="badge"><circle cx="${Math.max(rad, r.x - rad)}" cy="${r.y + rad}" r="${rad}"></circle><text x="${Math.max(rad, r.x - rad)}" y="${r.y + rad}" style="font-size:${rad*1.1}px">${num}</text></g>` : ''}
       ${ord ? '' : `<g class="x" data-del="${r.id}"><title>Delete block</title><circle cx="${r.x + r.w}" cy="${r.y}" r="${rad * 0.85}"></circle><path d="M${r.x + r.w - rad*0.35} ${r.y - rad*0.35}l${rad*0.7} ${rad*0.7}m0 -${rad*0.7}l-${rad*0.7} ${rad*0.7}"></path></g>`}
-      ${ord ? '' : `<g class="x sc" data-cut="${r.id}"><title>Cut this block to a shape</title><circle cx="${r.x + r.w - rad * 2}" cy="${r.y}" r="${rad * 0.85}"></circle><text x="${r.x + r.w - rad * 2}" y="${r.y}" style="font-size:${rad * 1.05}px">✂</text></g>`}
-      <text class="tag" x="${r.x + r.w - rad * 3.1}" y="${r.y - 2}" text-anchor="end">${esc(k.short)}${r.kind === 'img' && !r.alt && !r.deco && !r.skip ? ' · needs alt' : ''}</text>
+      ${isField(r) ? fieldMarks(r) : ''}
+      ${ord || isField(r) ? '' : `<g class="x sc" data-cut="${r.id}"><title>Cut this block to a shape</title><circle cx="${r.x + r.w - rad * 2}" cy="${r.y}" r="${rad * 0.85}"></circle><text x="${r.x + r.w - rad * 2}" y="${r.y}" style="font-size:${rad * 1.05}px">✂</text></g>`}
+      <text class="tag" x="${r.x + r.w - rad * 3.1}" y="${r.y - 2}" text-anchor="end">${isField(r) ? esc(fieldTag(r)) : esc(k.short)}${r.kind === 'img' && !r.alt && !r.deco && !r.skip ? ' · needs alt' : ''}</text>
     </g>`;
-  }).join('') + refMarks(pg) + ocrMarks(pg) + '<rect class="draft" id="draft" x="0" y="0" width="0" height="0" visibility="hidden"></rect><g id="cutDraft"></g>';
+  }).join('') + pfMarks(pg) + refMarks(pg) + ocrMarks(pg) + '<rect class="draft" id="draft" x="0" y="0" width="0" height="0" visibility="hidden"></rect><g id="cutDraft"></g>';
   drawCut();
   renderBanner(); renderWarn(); renderList(nums); renderDetail();
   scheduleSave(); wvSoon(); readySoon();
@@ -982,6 +989,10 @@ function renderBanner(){
   } else if (state.mode === 'draw') {
     el.innerHTML = `<div class="banner" role="status"><b>Drag a box around content. Anything already detected inside the box is merged into it.</b><button type="button" id="drawDone">Finish drawing</button></div>`;
     $('#drawDone').onclick = () => setMode('select');
+  } else if (state.mode === 'field') {
+    el.innerHTML = `<div class="banner" role="status"><b>Form fields: click a printed box or line to make it a field, or drag a box where the field goes. The type, name and tooltip come from the label next to it.</b><button type="button" id="fieldFind">Find fields on this page</button><button type="button" id="fieldDone">Done</button></div>`;
+    $('#fieldDone').onclick = () => setMode('select');
+    $('#fieldFind').onclick = () => { openForms(); $('#formScope').value = 'page'; $('#formFind').click(); };
   } else el.innerHTML = '';
 }
 function renderWarn(){
@@ -998,7 +1009,7 @@ function renderList(nums){
   const list = state.ordering ? [...state.ordering.map(id => pg.regions.find(r => r.id === id)), ...pg.regions.filter(r => !state.ordering.includes(r.id))] : pg.regions;
   $('#orderList').innerHTML = list.map(r => {
     const k = KINDS[r.kind], num = nums[r.id];
-    const label = r.kind === 'table' ? (r.title ? r.title + ' (table)' : `Table, ${r.grid.length} rows: ` + r.grid[0].map(c => c.t).join(', ')) : r.kind === 'img' ? (r.deco ? 'Decorative image' : r.alt ? 'Image: ' + r.alt : 'Image, no alt text yet') : showRefs(r.text.split('\n')[0]);
+    const label = isField(r) ? `${FTYPES[r.f.t]}${r.f.t === 'radio' ? ' (' + r.f.on + ')' : ''}: ${r.f.tu || r.f.name || 'no tooltip yet'}${r.f.req ? ', required' : ''}${r.f.remove ? ' (removed from the PDF)' : ''}` : r.kind === 'table' ? (r.title ? r.title + ' (table)' : `Table, ${r.grid.length} rows: ` + r.grid[0].map(c => c.t).join(', ')) : r.kind === 'img' ? (r.deco ? 'Decorative image' : r.alt ? 'Image: ' + r.alt : 'Image, no alt text yet') : showRefs(r.text.split('\n')[0]);
     return `<li class="${num ? '' : 'off'}${r.id === state.sel ? ' on' : ''}" data-id="${r.id}">
       <span class="num" aria-hidden="true">${num || '–'}</span>
       <button type="button" class="pick" data-id="${r.id}" aria-label="${esc((num ? num + '. ' : 'Left out. ') + k.label + ': ' + label)}"><b style="color:${k.c}">${esc(k.short)}</b>${esc(label)}</button>
@@ -1009,8 +1020,10 @@ function renderList(nums){
 
 /* ---------- side panel detail ---------- */
 function renderDetail(){
+  if (state.keepDetail) return;
   const d = $('#detail');
   const r = cur().regions.find(r => r.id === state.sel);
+  if (r && isField(r)) { d.innerHTML = fieldPanel(r); $('#dDel').onclick = deleteSel; wireFieldPanel(r); return; }
   if (!r) {
     d.innerHTML = `<h2>Select a block</h2><p class="hint">Click a block on the page, or pick one from the reading order list, to change its type, edit its text or add alt text. Press Delete to remove the selected block.</p>`;
     return;
@@ -1076,6 +1089,7 @@ function renderDetail(){
 function setKind(r, k){
   const was = r.kind; if (was === k) return;
   commit('Changed type to ' + KINDS[k].label); r.kind = k;
+  if (k === 'field') { if (!r.f) { const b = r.poly ? polyBox(r.poly) : r; delete r.poly; Object.assign(r, b); const nf = makeField(cur(), b, null, {noSnap: true}); r.f = nf.f; r.note = 'A new form field.'; } render(); return; }
   if (k !== 'img' && was === 'img' && !r.text) r.text = textIn(cur(), r);
   if (k === 'table') makeTable(cur(), r);
   if (k === 'math') { if (!r.text) r.text = textIn(cur(), r); setTimeout(() => openMath(r), 0); }
@@ -1117,8 +1131,9 @@ function drawPreview(r){
 function deleteSel(){ if (state.sel) deleteRegion(state.sel); }
 function deleteRegion(id){
   const pg = cur();
+  const was = pg.regions.find(r => r.id === id);
   commit('Deleted a block'); pg.regions = pg.regions.filter(r => r.id !== id); if (state.sel === id) state.sel = null; render();
-  say('Block deleted. Press Undo to bring it back.');
+  say(isField(was) && was.f.src ? 'Field taken out of the reading order. It stays in the PDF; click its dashed outline to put it back, or tick Remove this field from the PDF to delete it.' : 'Block deleted. Press Undo to bring it back.');
 }
 function say(t){ const l = $('#live'); l.textContent = ''; setTimeout(() => l.textContent = t, 30); if (typeof toast === 'function' && !QUIETSAY.test(t)) toast(t); }
 const QUIETSAY = /^(Page|Slide|PDF page) \d+|^(Word|Page) view|^Restore|^Opened as|^Press |^Selected |^Dragging|^Something went wrong|^Text size|^Animations/;
@@ -2030,7 +2045,9 @@ function autoTag(pages){
   const had = pages.some(pg => pg.regions.length);
   commit(pages.length > 1 ? 'Auto tagged all pages' : 'Auto tagged page');
   // slides keep PowerPoint's own reading order (the order screen readers use there); PDF pages are put in order by position
-  pages.forEach(pg => { if (pg.slide) pg.regions = detectSlide(pg); else { pg.regions = detect(pg); mergeMath(pg); pg.regions.forEach(r => autoInlineMath(pg, r)); autoOrder(pg); } });
+  pages.forEach(pg => { if (pg.slide) pg.regions = detectSlide(pg); else { const flds = pg.regions.filter(isField); pg.regions = detect(pg); mergeMath(pg); pg.regions.forEach(r => autoInlineMath(pg, r)); autoOrder(pg);
+    // form fields stay (with your changes), and fields already in the PDF join the reading order next to their labels
+    pg.regions.push(...flds); placeFields(pg, flds); addPdfFields(state.pages.indexOf(pg)); } });
   // a list whose first lines have no number carries on an item from the page before
   pages.forEach(pg => pg.regions.forEach(r => { if ((r.kind === 'ul' || r.kind === 'ol') && looksContinued(r)) r.cont = true; }));
   state.sel = null; state.ordering = null; state.mode = 'select'; render();
@@ -2061,7 +2078,9 @@ svg.addEventListener('pointerdown', e => {
   const sc = e.target.closest('[data-cut]');
   if (sc && !state.ordering) { e.preventDefault(); e.stopPropagation(); startCut(+sc.dataset.cut); return; }
   if (state.mode === 'cut') { cutDown = {p: svgPt(e), free: false}; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
-  if (state.mode === 'draw') { drag = {a: svgPt(e)}; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+  if (state.mode === 'draw' || state.mode === 'field') { drag = {a: svgPt(e)}; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+  const pfm = e.target.closest('[data-pf]');
+  if (pfm && state.mode === 'select' && !state.ordering) { e.preventDefault(); addPdfField(+pfm.dataset.pf); return; }
   const g = e.target.closest('g[data-id]'); const id = g ? +g.dataset.id : null;
   if (state.ordering) { if (id) addOrder(id); return; }
   state.sel = id; render();
@@ -2158,7 +2177,8 @@ svg.addEventListener('pointerup', () => {
     cutPts.push(d.p); drawCut(); return;
   }
   if (!drag) return;
-  const box = drag.box; drag = null;
+  const box = drag.box, a = drag.a; drag = null;
+  if (state.mode === 'field') { if (!box || box.w < 4 || box.h < 4) { render(); addFieldAt(a); } else addDrawnField(box); return; }
   if (!box || box.w < 6 || box.h < 6) { render(); return; }
   addDrawn(box);
 });
@@ -2343,7 +2363,7 @@ function wordView(){
   let h = '', any = false, curPi = 0;
   state.pages.forEach((pg, pi) => {
     curPi = pi; parts[pi] = ''; const h0 = h.length;
-    const blocks = pg.regions.filter(r => showOut || !r.skip);
+    const blocks = pg.regions.filter(r => (showOut || !r.skip) && r.kind !== 'field'); // form fields are for the tagged PDF only
     if (breaks && pi > 0 && any && !one) h += '<hr class="brk">';
     if (!one && $('#wvTags').checked) h += `<div class="pgmark" data-pi="${pi}"><span>${state.slides ? 'Slide' : 'PDF page'} ${pi + 1}</span></div>`;
     const lbl = pn.on ? pageLabel(pi + 1) : null;
@@ -2499,6 +2519,8 @@ const KEYACTS = [
   {g: 'Tools', id: 'draw', label: 'Draw box', key: 'B', run: () => !state.ordering && setMode('draw')},
   {g: 'Tools', id: 'cut', label: 'Cut shape (scissors)', key: 'S', run: () => !state.ordering && setMode('cut')},
   {g: 'Tools', id: 'order', label: 'Click to order', key: 'O', run: () => !state.ordering && setMode('order')},
+  {g: 'Tools', id: 'field', label: 'Form field tool', key: 'F', run: () => !state.ordering && setMode('field')},
+  {g: 'Tools', id: 'forms', label: 'Form fields window', key: '', run: () => openForms()},
   {g: 'Tools', id: 'tag', label: 'Auto tag this page', key: 'A', run: () => autoTag([cur()])},
   {g: 'Tools', id: 'tagAll', label: 'Auto tag all pages', key: '', run: () => $('#tagAll').click()},
   {g: 'Tools', id: 'autoOrder', label: 'Auto order this page', key: '', run: () => $('#autoPage').click()},
@@ -2717,6 +2739,9 @@ function openExport(mode){
   if (missing.length) notes.push(`<li>${missing.length} image${missing.length > 1 ? 's have' : ' has'} no alt text. <button type="button" id="goMissing">Show the first one</button></li>`);
   if (!hasH) notes.push('<li>No headings are set. Screen reader users rely on headings to move around.</li>');
   if (empty.length) notes.push(`<li>Nothing is included from page ${empty.join(', ')}.</li>`);
+  { const names = fieldNames(); let nf = 0, bad = 0, un = 0; state.pages.forEach(pg => { un += pfUnplaced(pg).length; pg.regions.forEach(r => { if (!isField(r) || r.f.remove) return; nf++; if (fieldIssues(r, pg, names).some(x => x.sev === 'err')) bad++; }); });
+    if (mode !== 'pdf' && nf + un) notes.push(`<li>This document has ${nf + un} form field${nf + un > 1 ? 's' : ''}. Word export leaves fields out: export a tagged PDF to keep them fillable.</li>`);
+    else if (bad || un) notes.push(`<li>${bad ? `${bad} form field${bad > 1 ? 's need' : ' needs'} a fix (tooltip, unique name or choices). ` : ''}${un ? `${un} field${un > 1 ? 's' : ''} from the PDF ${un > 1 ? 'are' : 'is'} not in the reading order, so ${un > 1 ? 'they go' : 'it goes'} at the end. ` : ''}<button type="button" onclick="document.getElementById('formsBtn').click()">Open Form fields</button></li>`); }
   { const unm = []; state.pages.forEach((pg, i) => pg.regions.forEach(r => { if (r.kind === 'math' && !r.skip && !r.latex) unm.push(i + 1); })); if (unm.length) notes.push(`<li>${unm.length} formula${unm.length > 1 ? 's are' : ' is'} not checked yet (page ${[...new Set(unm)].join(', ')}). Open Edit formula on each, so Word gets a real equation and screen readers hear the math.</li>`); }
   if (scanned.length) notes.push(`<li>Page ${scanned.join(', ')} looks scanned and has no real text, so ${mode === 'pdf' ? 'a screen reader has nothing to read there' : 'it has no words to export'}. Use Read text (OCR) first.</li>`);
   { const unchecked = ocrPages().reduce((n, pi) => n + ocrFlagged(state.pages[pi]).length, 0); if (unchecked) notes.push(`<li>${unchecked} word${unchecked > 1 ? 's' : ''} that OCR may have misread ${unchecked > 1 ? 'are' : 'is'} not checked yet. Use Verify text.</li>`); }
@@ -2921,7 +2946,7 @@ async function buildDocx(say, only = null){
     if (only && !only.has(i)) continue;
     say(`Building page ${i + 1} of ${state.pages.length}…`);
     const pg = state.pages[i];
-    const live = pg.regions.filter(r => !r.skip);
+    const live = pg.regions.filter(r => !r.skip && r.kind !== 'field'); // form fields are for the tagged PDF only
     if (breaks && i > 0 && children.length) pageBreakNext = true;
     const lbl = pn.on ? pageLabel(i + 1) : null;
     if (lbl !== null) para({children: [new D.TextRun(`[${lbl}]`)]});
@@ -3057,7 +3082,7 @@ function tagModel(pg, pi){
   const models = new Map();
   for (const r of pg.regions) {
     const K = 'r' + r.id, m = {r};
-    if (r.skip || (r.kind === 'img' && r.deco)) m.at = () => null;
+    if (r.skip || (r.kind === 'img' && r.deco) || r.kind === 'field') m.at = () => null; // a field's printed box is background: the field itself gets the Form tag
     else if (r.kind === 'img') m.at = () => K;
     else if (/^h\d$/.test(r.kind)) m.at = () => K;
     else if (r.kind === 'poem') { // one P per stanza; margin line numbers are background
@@ -3136,6 +3161,7 @@ async function buildTaggedPdf(say, only = null){
   const tagged = (tag, key, extra = {}) => { if (key) tagOfKey.set(key, tag); return {tag, key, ...extra}; };
   const lastLangCheck = []; // [first tree entry of a block, block]: a block in its own language gets Lang on its elements
   const lastList = {}; // per list kind: where a "Continued from previous list" list carries on
+  const forms = []; // per page: the form fields set up in the tool
   for (let pi = 0; pi < state.pages.length; pi++) {
     if (only && !only.has(pi)) { pages.push(null); continue; }
     say(`Tagging page ${pi + 1} of ${state.pages.length}…`);
@@ -3148,9 +3174,12 @@ async function buildTaggedPdf(say, only = null){
       figs: pg.regions.filter(r => (r.kind === 'img' && !r.deco || r.kind === 'math') && !r.skip).map(r => ({key: 'r' + r.id, ...(r.poly ? polyBox(r.poly) : {x: r.x, y: r.y, w: r.w, h: r.h})}))} : null;
     pages.push({vpT, area: pg.w * pg.h, classify, untagged, ocr, inline: [...models.values()].some(m => m.fk && m.fk.length)});
     const iv = (x, y) => { const [a, b, c, d, e, f] = vpT, det = a * d - b * c; return [(d * (x - e) - c * (y - f)) / det, (-b * (x - e) + a * (y - f)) / det]; };
+    forms[pi] = pg.regions.filter(r => isField(r) && !r.skip).map(r => { const p1 = iv(r.x, r.y + r.h), p2 = iv(r.x + r.w, r.y);
+      return {id: r.id, ...r.f, opts: (r.f.opts || []).map(o => ({...o})), name: (r.f.name || '').trim(), rect: [Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]), Math.max(p1[0], p2[0]), Math.max(p1[1], p2[1])]}; });
     for (const r of pg.regions) {
       if (r.skip || (r.kind === 'img' && r.deco)) continue;
       const K = 'r' + r.id, m = models.get(r.id), t0 = tree.length;
+      if (isField(r)) { if (!r.f.remove) tree.push({tag: 'Form', field: r.id, pi, alt: (r.f.tu || '').trim() ? undefined : (fieldLabelOf(pg, r) || r.f.name)}); continue; }
       lastLangCheck.push([t0, r]);
       if (/^h\d$/.test(r.kind)) {
         tree.push(tagged(r.kind.toUpperCase(), K, {pi}));
@@ -3204,7 +3233,7 @@ async function buildTaggedPdf(say, only = null){
   lastLangCheck.forEach(([t0, r], k) => { if (!r.lang || r.lang === lang) return; const t1 = k + 1 < lastLangCheck.length ? lastLangCheck[k + 1][0] : tree.length; for (let t = t0; t < t1; t++) tree[t].lang = r.lang; });
   say('Writing the tagged PDF…');
   const usedFonts = [];
-  const res = await TagPDF.build(new Uint8Array(bytes), {pages, tree, lang, title, outlines: $('#pdfMarks').checked ? outlines : [], only,
+  const res = await TagPDF.build(new Uint8Array(bytes), {pages, tree, lang, title, outlines: $('#pdfMarks').checked ? outlines : [], only, forms,
     getFont: $('#pdfFonts').checked ? async (name, o) => { const f = await findFont(name, o.flags); if (f) usedFonts.push(name + ' (from ' + f.from.split(/[\\/]/).pop() + ')'); return f ? f.bytes : null; } : null,
     tagOf: key => tagOfKey.get(key) || 'P'});
   res.fontsUsed = usedFonts;
@@ -3264,8 +3293,11 @@ const fontDirsRead = new Set(), fontFileSeen = new Set();
 function poolMatch(w){
   const ok = fontPool.filter(f => !f.info.restricted);
   return ok.find(f => f.info.ps && f.info.ps === w.ps) ||
-    ok.find(f => (f.info.fam === w.fam || f.info.fam1 === w.fam) && f.info.bold === w.bold && f.info.italic === w.italic) || null;
+    ok.find(f => (f.info.fam === w.fam || f.info.fam1 === w.fam) && f.info.bold === w.bold && f.info.italic === w.italic) ||
+    (FAMALIAS[w.fam] ? poolMatch({...w, fam: FAMALIAS[w.fam], ps: ''}) : null);
 }
+// the PDF standard fonts are shown with these Windows fonts, which have the same letter widths
+const FAMALIAS = {helvetica: 'arial', timesroman: 'timesnewroman', times: 'timesnewroman', courier: 'couriernew'};
 async function fontDirs(){
   if (!(desk && desk.fs)) return [];
   let pf = ''; try { pf = await desk.os.platform(); } catch {}
@@ -4187,8 +4219,342 @@ window.openFileDialog = () => $('#openBtn').click();
 /* "Ready to export": what still needs fixing, page by page, with a button to go to each one */
 let readyT = 0, readyAll = false;
 const readySoon = () => { clearTimeout(readyT); readyT = setTimeout(readyCheck, 250); };
+/* ---------- form fields (fillable PDF forms) ----------
+   A field block (kind 'field') is one form field: r.f = {t, src, name, tu, label, req, ro, comb, max, multi, edit, msel, opts, on, border, remove}.
+   Fields already in the PDF have src (their object number) and keep everything the tool does not change. */
+const FTYPES = {text: 'Text box', check: 'Checkbox', radio: 'Radio button', combo: 'Dropdown list', list: 'List box', sig: 'Signature', button: 'Button'};
+const FSHORT = {text: 'TEXT', check: 'CHECK', radio: 'RADIO', combo: 'DROPDOWN', list: 'LIST', sig: 'SIGN', button: 'BUTTON'};
+async function readFields(page, vp){
+  let an = []; try { an = await page.getAnnotations(); } catch {}
+  return an.filter(a => a.annotationType === 20 && a.fieldType && !a.hidden && parseInt(a.id)).map(a => {
+    const q = vp.convertToViewportRectangle(a.rect), ff = a.fieldFlags || 0;
+    const t = a.fieldType === 'Tx' ? 'text' : a.fieldType === 'Sig' ? 'sig' : a.fieldType === 'Ch' ? (a.combo ? 'combo' : 'list') : a.radioButton ? 'radio' : a.pushButton ? 'button' : 'check';
+    return {x: Math.min(q[0], q[2]), y: Math.min(q[1], q[3]), w: Math.abs(q[2] - q[0]), h: Math.abs(q[3] - q[1]),
+      f: {t, src: parseInt(a.id), name: a.fieldName || '', tu: a.alternativeText || '', label: '', req: !!(ff & 2), ro: !!(ff & 1), comb: !!a.comb, max: t === 'text' ? (a.maxLen || 0) : 0,
+        multi: !!a.multiLine, edit: !!(ff & (1 << 18)), msel: !!(ff & (1 << 21)), on: String(a.exportValue || a.buttonValue || ''), border: false, remove: false,
+        opts: (a.options || []).map(o => ({d: String(o.displayValue ?? o.exportValue ?? ''), e: String(o.exportValue ?? o.displayValue ?? '')}))}};
+  });
+}
+const isField = r => r && r.kind === 'field' && r.f;
+function fieldRegion(pf, note){ return {id: uid++, x: pf.x, y: pf.y, w: pf.w, h: pf.h, kind: 'field', text: '', alt: '', deco: false, skip: false, note: note || 'A form field from the PDF.', f: {...pf.f, opts: pf.f.opts.map(o => ({...o}))}}; }
+const pfUnplaced = pg => (pg.fields || []).filter(pf => !pg.regions.some(r => isField(r) && r.f.src === pf.f.src));
+function fieldLabelOf(pg, r){ if (r.f.label) return r.f.label; const l = labelNear(pg, r, r.f.t); return l.text; }
+
+/* the words printed next to a field: to the left on the same line (to the right for checkboxes and radio buttons), or just above */
+function labelNear(pg, b, t){
+  const others = [...(pg.fields || []), ...pg.regions.filter(isField)].filter(o => Math.abs(o.x - b.x) > 0.5 || Math.abs(o.y - b.y) > 0.5);
+  const its = pg.items.filter(it => it.str.trim() && !/^[_\s.]+$/.test(it.str) && !inside(center(it), b));
+  const mid = b.y + b.h / 2, onRow = it => Math.abs(it.y + it.h / 2 - mid) < Math.max(b.h, it.h) * 0.6;
+  const blocked = (x0, x1) => others.some(o => o.x > x0 && o.x + o.w < x1 && Math.abs(o.y + o.h / 2 - mid) < Math.max(o.h, b.h));
+  const run = (start, dir) => { const row = its.filter(onRow).sort((a, c) => a.x - c.x), out = [start]; let k = row.indexOf(start);
+    for (;;) { k += dir; const n = row[k]; if (!n) break; const prev = out[dir > 0 ? out.length - 1 : 0], gap = dir > 0 ? n.x - (prev.x + prev.w) : prev.x - (n.x + n.w);
+      if (gap > Math.max(6, prev.size * 1.1)) break; if (dir > 0) out.push(n); else out.unshift(n); } return out; };
+  const pack = arr => { if (!arr || !arr.length) return null; let s = arr.map(i => i.str).join(' ').replace(/_{2,}.*$/, '').replace(/\s+/g, ' ').trim();
+    const req = /\*|\(required\)/i.test(s); s = s.replace(/\(required\)/i, '').replace(/[\s:*]+$/, '').replace(/^[\s*]+/, '').trim();
+    const x = Math.min(...arr.map(i => i.x)), y = Math.min(...arr.map(i => i.y)); return s ? {text: s, req, box: {x, y, w: Math.max(...arr.map(i => i.x + i.w)) - x, h: Math.max(...arr.map(i => i.y + i.h)) - y}} : null; };
+  const left = () => { const c = its.filter(it => onRow(it) && it.x + it.w <= b.x + 4 && b.x - (it.x + it.w) < 260 && !blocked(it.x + it.w, b.x)).sort((a, c) => (c.x + c.w) - (a.x + a.w))[0]; return c ? pack(run(c, -1)) : null; };
+  const right = () => { const c = its.filter(it => onRow(it) && it.x >= b.x + b.w - 4 && it.x - (b.x + b.w) < Math.max(40, b.w * 3) && !blocked(b.x + b.w, it.x)).sort((a, c) => a.x - c.x)[0]; return c ? pack(run(c, 1)) : null; };
+  const above = () => { const c = its.filter(it => it.y + it.h <= b.y + 2 && b.y - (it.y + it.h) < Math.max(18, it.size * 1.8) && it.x < b.x + b.w && it.x + it.w > b.x - 4).sort((a, c) => (c.y + c.h) - (a.y + a.h) || a.x - c.x)[0];
+    return c ? pack(its.filter(it => Math.abs(it.base - c.base) < 2 && it.x + it.w > b.x - 40 && it.x < b.x + b.w + 40).sort((a, c) => a.x - c.x)) : null; };
+  const small = t === 'check' || t === 'radio';
+  return (small ? right() || left() : left() || above()) || (small ? above() : right()) || {text: '', req: false, box: null};
+}
+// the question above a group of radio buttons (the line just above the first button that is not a button's own label)
+function questionNear(pg, b){
+  const its = pg.items.filter(it => it.str.trim() && it.y + it.h <= b.y + 1 && b.y - (it.y + it.h) < 40 && it.x < b.x + 260 && it.x + it.w > b.x - 60);
+  if (!its.length) return {text: '', req: false};
+  const base = Math.max(...its.map(i => i.base)), row = pg.items.filter(i => Math.abs(i.base - base) < 2).sort((a, c) => a.x - c.x);
+  let s = row.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim(); const req = /\*|\(required\)/i.test(s); s = s.replace(/\(required\)/i, '').replace(/[\s:*]+$/, '').trim(); return {text: s, req};
+}
+function nameFrom(label, t){
+  const w = (label || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter(Boolean).filter((x, i) => i < 1 || !/^(the|a|an|of|your|please|enter)$/.test(x)).slice(0, 5);
+  let s = w.join('_').slice(0, 40).replace(/_+$/, ''); if (!s) s = {text: 'text', check: 'check', radio: 'choice', combo: 'dropdown', list: 'list', sig: 'signature', button: 'button'}[t] + '_field'; if (/^\d/.test(s)) s = 'f_' + s; return s;
+}
+// every field name in the document: name -> [{pi, r (block) or pf (field not in the reading order)}]; radio buttons of one group count once
+function fieldNames(){
+  const m = new Map(), add = (n, v) => { if (!m.has(n)) m.set(n, []); m.get(n).push(v); };
+  state.pages.forEach((pg, pi) => { pg.regions.forEach(r => { if (isField(r) && !r.f.remove) add(r.f.name, {pi, r}); }); pfUnplaced(pg).forEach(pf => add(pf.f.name, {pi, pf})); });
+  return m;
+}
+const fieldKey = v => (v.r || v.pf).f.t === 'radio' ? 'radio:' + (v.r || v.pf).f.name : v.r ? 'r' + v.r.id : 'p' + v.pf.f.src;
+function nameClash(name, r){ const list = fieldNames().get(name) || []; return list.find(v => v.r !== r && !(r && r.f.t === 'radio' && (v.r || v.pf).f.t === 'radio')) || null; }
+function uniqueName(base, r){ let n = base, k = 2; while (nameClash(n, r) || (taken && taken.has(n))) n = base + '_' + k++; return n; }
+let taken = null; // names given out during one bulk run, before they are on the page
+function badName(n){ return !n.trim() ? 'Every field needs a name.' : /\./.test(n) ? 'Field names cannot contain a full stop: PDF readers use it to group fields.' : /^\s|\s$/.test(n) ? 'Take out the space at the start or end.' : null; }
+
+/* printed boxes, comb boxes and lines on the page */
+function printedBoxes(pg){
+  if (pg._boxes) return pg._boxes;
+  const H = pg.rules.h, V = pg.rules.v, out = [], tol = 2.5;
+  const vAt = (x, y0, y1) => V.some(v => Math.abs(v.x - x) < tol && v.y0 <= y0 + tol && v.y1 >= y1 - tol);
+  for (const a of H) for (const c of H) { const d = c.y - a.y; if (d < 6 || d > 240 || Math.abs(a.x0 - c.x0) > tol || Math.abs(a.x1 - c.x1) > tol) continue;
+    if (!vAt(a.x0, a.y, c.y) || !vAt(a.x1, a.y, c.y)) continue;
+    const b = {x: (a.x0 + c.x0) / 2, y: a.y, w: (a.x1 + c.x1) / 2 - (a.x0 + c.x0) / 2, h: d};
+    if (!out.some(o => Math.abs(o.x - b.x) < 1.5 && Math.abs(o.y - b.y) < 1.5 && Math.abs(o.w - b.w) < 1.5 && Math.abs(o.h - b.h) < 1.5)) out.push(b); }
+  // a box with a smaller box straight under its top edge and bottom edge is a frame around a row (for example a comb): keep only the smallest
+  return pg._boxes = out.filter(b => !out.some(o => o !== b && area(o) < area(b) * 0.97 && o.x >= b.x - 1 && o.x + o.w <= b.x + b.w + 1 && o.y >= b.y - 1 && o.y + o.h <= b.y + b.h + 1 && o.h > b.h * 0.8));
+}
+function combCount(pg, b){
+  const xs = pg.rules.v.filter(v => v.x > b.x + 3 && v.x < b.x + b.w - 3 && v.y0 <= b.y + b.h * 0.3 && v.y1 >= b.y + b.h * 0.7).map(v => v.x).sort((a, c) => a - c);
+  const cl = []; xs.forEach(x => { if (!cl.length || x - cl[cl.length - 1] > 1.5) cl.push(x); });
+  // boxes drawn one by one, side by side, count too
+  const row = printedBoxes(pg).filter(o => o.w > 4 && o.x >= b.x - 2 && o.x + o.w <= b.x + b.w + 2 && Math.abs(o.y - b.y) < 3 && Math.abs(o.h - b.h) < 3);
+  if (row.length >= 2) return row.length;
+  if (!cl.length) return 0;
+  const edges = [b.x, ...cl, b.x + b.w], gaps = edges.slice(1).map((x, i) => x - edges[i]);
+  return Math.max(...gaps) / Math.max(0.1, Math.min(...gaps)) < 1.6 ? cl.length + 1 : 0;
+}
+function textInBox(pg, b){ return pg.items.filter(it => !/^[_\s.]+$/.test(it.str) && inside(center(it), b)); }
+// a drawn box: fit it to the printed box or line it was drawn on
+function snapBox(pg, box){
+  const c = center(box);
+  const hit = printedBoxes(pg).filter(o => inside(c, {x: o.x - 3, y: o.y - 3, w: o.w + 6, h: o.h + 6}) && area(o) < area(box) * 4 && area(o) > area(box) * 0.25).sort((a, b) => area(a) - area(b))[0];
+  if (hit) { // a comb drawn as separate boxes: take the whole row
+    const row = printedBoxes(pg).filter(o => Math.abs(o.y - hit.y) < 2 && Math.abs(o.h - hit.h) < 2 && Math.abs(o.w - hit.w) < 3 && o.x + o.w >= box.x - 2 && o.x <= box.x + box.w + 2);
+    if (row.length > 1) { const x0 = Math.min(...row.map(o => o.x)), x1 = Math.max(...row.map(o => o.x + o.w)); return {x: x0, y: hit.y, w: x1 - x0, h: hit.h}; }
+    return {x: hit.x, y: hit.y, w: hit.w, h: hit.h}; }
+  const ln = pg.rules.h.filter(l => l.y >= box.y + box.h * 0.4 && l.y <= box.y + box.h + 8 && Math.min(l.x1, box.x + box.w) - Math.max(l.x0, box.x) > Math.min(box.w, l.x1 - l.x0) * 0.6).sort((a, b) => Math.abs(a.y - box.y - box.h) - Math.abs(b.y - box.y - box.h))[0];
+  if (ln) { const h = Math.max(12, Math.min(22, ln.y - box.y)); return {x: ln.x0, y: ln.y - h, w: ln.x1 - ln.x0, h: h - 0.5}; }
+  return null;
+}
+function guessType(pg, b){
+  if (b.w <= 20 && b.h <= 20 && Math.abs(b.w - b.h) < 4) return (pg.rules.c || []).some(o => Math.abs(o.x + o.w / 2 - (b.x + b.w / 2)) < 3 && Math.abs(o.y + o.h / 2 - (b.y + b.h / 2)) < 3) ? 'radio' : 'check';
+  const lab = labelNear(pg, b, 'text').text; if (/signature|sign here/i.test(lab) && !/date|print/i.test(lab)) return 'sig';
+  return 'text';
+}
+// make a new field block for a box on the page
+function makeField(pg, box, t, opt = {}){
+  const b = opt.noSnap ? box : snapBox(pg, box) || box; t = t || guessType(pg, b);
+  const f = {t, src: null, name: '', tu: '', label: '', req: false, ro: false, comb: false, max: 0, multi: t === 'text' && b.h > 30, edit: false, msel: false, opts: [], on: t === 'check' ? 'Yes' : '', border: false, remove: false};
+  let lab = labelNear(pg, b, t); if (opt.label && !lab.text) lab = {text: opt.label.replace(/[\s:*]+$/, '').trim(), req: /\*/.test(opt.label)}; f.label = lab.text; f.req = lab.req;
+  if (t === 'text') { const n = combCount(pg, b); if (n > 1) { f.comb = true; f.max = n; f.multi = false; } }
+  if (t === 'radio') { // join a group of radio buttons just above, beside or below; otherwise start one named after the question
+    const near = [...pg.regions, ...(opt.more || [])].filter(r => isField(r) && r.f.t === 'radio' && (Math.abs(r.x - b.x) < 6 && Math.abs(r.y - b.y) < 48 || Math.abs(r.y - b.y) < 6 && Math.abs(r.x - b.x) < 220)).sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0];
+    f.on = (lab.text || 'Choice').slice(0, 40);
+    if (near) { f.name = near.f.name; f.tu = near.f.tu; f.req = near.f.req; f.qlabel = near.f.qlabel; }
+    else { const q = questionNear(pg, b); f.qlabel = q.text; f.req = q.req || f.req; f.tu = q.text; f.name = uniqueName(nameFrom(q.text || lab.text, t), null); }
+    let k = 2; const ons = [...pg.regions, ...(opt.more || [])].filter(r => isField(r) && r.f.t === 'radio' && r.f.name === f.name).map(r => r.f.on); const base = f.on; while (ons.includes(f.on)) f.on = base + ' ' + k++;
+  } else { f.tu = lab.text; f.name = uniqueName(nameFrom(lab.text, t), null); }
+  if (t === 'sig' && f.tu && !/sign/i.test(f.tu)) f.tu = 'Signature: ' + f.tu;
+  return {id: uid++, x: b.x, y: b.y, w: b.w, h: b.h, kind: 'field', text: '', alt: '', deco: false, skip: false, note: opt.note || 'A new form field.', f};
+}
+// put field blocks in the reading order right after the words that label them
+function placeFields(pg, fields){
+  const ids = new Set(fields.map(r => r.id)); pg.regions = pg.regions.filter(r => !ids.has(r.id));
+  const sorted = fields.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const r of sorted) {
+    const lab = r.f.t === 'radio' && r.f.qlabel ? questionNear(pg, r) : null, L = labelNear(pg, r, r.f.t), lb = L.box;
+    let host = -1;
+    if (lb) host = pg.regions.findIndex(x => !x.skip && !isField(x) && inShape(center(lb), x));
+    if (host < 0) host = pg.regions.findIndex(x => !x.skip && !isField(x) && x.y > r.y + r.h / 2) - 1; // the block just above it
+    let j = host + 1;
+    if (host < 0 && !pg.regions.some(x => !x.skip && !isField(x) && x.y > r.y + r.h / 2)) j = pg.regions.filter(x => !x.skip).length; // below everything
+    else if (host < 0) j = 0;
+    while (j < pg.regions.length && isField(pg.regions[j]) && (pg.regions[j].y < r.y - 2 || Math.abs(pg.regions[j].y - r.y) <= 2 && pg.regions[j].x < r.x)) j++;
+    pg.regions.splice(j, 0, r);
+    void lab;
+  }
+}
+// find fields on a printed (flat) form: blanks, boxes, comb boxes, checkboxes, circles and lines of underscores
+function findFields(pg){
+  const have = [...(pg.fields || []), ...pg.regions.filter(isField)];
+  const free = b => !have.some(o => overlapArea(o, b) > Math.min(area(o), area(b)) * 0.3) && !pg.regions.some(r => r.kind === 'table' && !r.skip && inShape(center(b), r));
+  const out = [], pushL = (b, label) => { if (!free(b) || out.some(o => overlapArea(o, b) > Math.min(area(o), area(b)) * 0.3)) return; out.push(makeField(pg, b, null, {noSnap: true, more: out, label, note: 'Found by Find form fields. Check its type, name and tooltip.'})); }, push = (b, t) => { if (!free(b) || out.some(o => overlapArea(o, b) > Math.min(area(o), area(b)) * 0.3)) return; const r = makeField(pg, b, t, {noSnap: true, more: out, note: 'Found by Find form fields. Check its type, name and tooltip.'}); out.push(r); };
+  const boxes = printedBoxes(pg).filter(b => !textInBox(pg, b).length);
+  // side-by-side boxes of one size are one comb field
+  const used = new Set();
+  boxes.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(b => { if (used.has(b) || b.w > 40) return;
+    const row = [b]; for (;;) { const l = row[row.length - 1], n = boxes.find(o => !used.has(o) && o !== l && !row.includes(o) && Math.abs(o.y - l.y) < 1.5 && Math.abs(o.h - l.h) < 1.5 && Math.abs(o.w - l.w) < 2 && o.x - (l.x + l.w) > -2 && o.x - (l.x + l.w) < 4); if (!n) break; row.push(n); }
+    if (row.length >= 2) { row.forEach(o => used.add(o)); const x0 = row[0].x, x1 = row[row.length - 1].x + row[row.length - 1].w; const r = {x: x0, y: b.y, w: x1 - x0, h: b.h};
+      if (free(r)) { const fr = makeField(pg, r, 'text', {noSnap: true, more: out, note: 'Found by Find form fields. Check its type, name and tooltip.'}); fr.f.comb = true; fr.f.max = row.length; fr.f.multi = false; out.push(fr); } } });
+  for (const b of boxes) { if (used.has(b)) continue;
+    if (b.w <= 20 && b.h <= 20 && Math.abs(b.w - b.h) < 4) push(b, 'check');
+    else if (b.w >= 30 && b.h >= 10) push(b, b.h > 30 ? 'text' : guessType(pg, b)); }
+  for (const c of pg.rules.c || []) if (!textInBox(pg, c).length) push(c, 'radio');
+  // blank lines to write on
+  const inBox = l => printedBoxes(pg).some(b => l.y >= b.y - 2 && l.y <= b.y + b.h + 2 && l.x0 >= b.x - 2 && l.x1 <= b.x + b.w + 2);
+  for (const l of pg.rules.h) { const w = l.x1 - l.x0; if (w < 36 || w > pg.w * 0.8 || inBox(l)) continue;
+    const h = Math.max(13, Math.min(20, state.body * 1.6)), b = {x: l.x0, y: l.y - h, w, h: h - 0.5};
+    if (pg.items.some(it => it.str.trim() && !/^[_\s]+$/.test(it.str) && it.y + it.h > l.y - h * 0.8 && it.y + it.h <= l.y + 2 && Math.min(it.x + it.w, l.x1) - Math.max(it.x, l.x0) > Math.min(it.w, w) * 0.3)) continue; // text written on the line: it is an underline
+    if (!labelNear(pg, b, 'text').text) continue;
+    push(b, guessType(pg, b)); }
+  for (const it of pg.items) { const m = [...it.str.matchAll(/_{4,}/g)]; for (const g of m) { const per = it.w / Math.max(1, it.str.length), x = it.x + per * g.index, w = per * g[0].length;
+    const rest = (it.str.slice(0, g.index).trim() || it.str.slice(g.index + g[0].length).trim()).replace(/_{2,}/g, ' ').trim();
+    pushL({x, y: it.y, w, h: it.h * 0.95}, rest); } }
+  return out;
+}
+function addFields(pg, list){ if (!list.length) return; pg.regions.push(...list); placeFields(pg, list); }
+function addPdfField(src){
+  const pg = cur(), pf = (pg.fields || []).find(x => x.f.src === src); if (!pf) return;
+  commit('Added a form field to the reading order'); const r = fieldRegion(pf); r.f.label = labelNear(pg, r, r.f.t).text; addFields(pg, [r]); state.sel = r.id; render();
+  say('Form field added to the reading order.');
+}
+function addPdfFields(pi){
+  const pg = state.pages[pi], list = pfUnplaced(pg).map(pf => fieldRegion(pf)); if (!list.length) return 0;
+  list.forEach(r => r.f.label = labelNear(pg, r, r.f.t).text); addFields(pg, list); return list.length;
+}
+function addDrawnField(box){
+  const pg = cur(); commit('Added a form field');
+  const r = makeField(pg, box); addFields(pg, [r]); state.sel = r.id; render();
+  say(`${FTYPES[r.f.t]} added${r.f.tu ? ': ' + r.f.tu : ''}.`);
+}
+function addFieldAt(pt){ // a click with the Form field tool: make a field from the printed box or line under the pointer
+  const pg = cur(), b = snapBox(pg, {x: pt[0] - 4, y: pt[1] - 4, w: 8, h: 8}) || snapBox(pg, {x: pt[0] - 30, y: pt[1] - 10, w: 60, h: 12});
+  if (!b) { say('No printed box or line there. Drag a box where the field should go.'); return; }
+  addDrawnField(b);
+}
+function syncRadio(r, fn){ // a change to a radio button's group settings applies to every button in the group
+  state.pages.forEach(pg => pg.regions.forEach(x => { if (x !== r && isField(x) && x.f.t === 'radio' && x.f.name === r.f.name) fn(x.f); })); fn(r.f);
+}
+function fieldIssues(r, pg, names){
+  const f = r.f, out = []; if (f.remove) return out;
+  if (!(f.tu || '').trim()) out.push({sev: 'err', text: 'has no tooltip, so screen readers cannot say what it is for', fix: 'tu'});
+  const bad = badName(f.name || ''); if (bad && !(f.src && !/^\s*$/.test(f.name) && !/^\s|\s$/.test(f.name))) out.push({sev: 'err', text: bad.replace(/\.$/, ''), fix: 'name'});
+  const same = (names.get(f.name) || []).filter(v => fieldKey(v) !== fieldKey({r}));
+  if (f.name && same.length) out.push({sev: 'err', text: `has the same name as another field (${same.map(v => 'page ' + (v.pi + 1)).join(', ')}): names must be unique`, fix: 'name'});
+  if (f.t === 'text' && f.comb && !(f.max > 1)) out.push({sev: 'err', text: 'is a comb field with no character limit', fix: 'max'});
+  if (f.t === 'text' && f.comb) { const n = combCount(pg, r); if (n > 1 && n !== f.max) out.push({sev: 'warn', text: `has ${f.max} comb boxes, but ${n} boxes are printed`, fix: 'max'}); }
+  if ((f.t === 'combo' || f.t === 'list') && !(f.opts || []).length) out.push({sev: 'err', text: 'has no choices', fix: 'opts'});
+  if (f.t === 'radio') { const grp = []; state.pages.forEach(p => p.regions.forEach(x => { if (isField(x) && !x.f.remove && x.f.t === 'radio' && x.f.name === f.name) grp.push(x); }));
+    if (grp.length === 1) out.push({sev: 'warn', text: 'is a radio button on its own: a group needs two or more choices', fix: 'name'});
+    if (!(f.on || '').trim()) out.push({sev: 'err', text: 'has no choice value', fix: 'on'});
+    else if (grp.filter(x => x.f.on === f.on).length > 1) out.push({sev: 'err', text: `has the same choice value ("${f.on}") as another button in its group`, fix: 'on'}); }
+  if ((f.tu || '').trim() && /^[A-Za-z]+[_\d]\w*$/.test(f.tu.trim()) && f.tu.trim() === f.name) out.push({sev: 'warn', text: 'has a tooltip that looks like a field name, not words', fix: 'tu'});
+  const lab = f.t === 'radio' ? questionNear(pg, r) : labelNear(pg, r, f.t);
+  if (lab.req && !f.req) out.push({sev: 'tip', text: 'is labelled as required (*) but set to optional', fix: 'req'});
+  return out;
+}
+/* side panel for a field block */
+function fieldPanel(r){
+  const f = r.f, pg = cur(), lab = f.t === 'radio' ? (f.qlabel || questionNear(pg, r).text) : fieldLabelOf(pg, r), clash = nameClash(f.name, r), bad = badName(f.name);
+  const pt = v => Math.round(v * 10) / 10;
+  return `<h2>Form field: ${esc(FTYPES[f.t])}</h2>
+    ${r.note ? `<p class="hint">${esc(r.note)}</p>` : ''}
+    <div><label for="fType">Field type</label><select id="fType">${Object.entries(FTYPES).filter(([k]) => k !== 'button' || f.t === 'button').map(([k, v]) => `<option value="${k}"${k === f.t ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div><label for="fName">${f.t === 'radio' ? 'Group name (unique ID, shared by the buttons in this group)' : 'Field name (unique ID)'}</label><input type="text" id="fName" spellcheck="false" autocomplete="off" value="${esc(f.name)}" aria-describedby="fNameMsg">
+      <p class="hint ${clash || bad ? 'bad' : ''}" id="fNameMsg" role="status">${esc(bad || (clash ? `Page ${clash.pi + 1} already has a field called this. Names must be unique.` : 'Unique. Data from the form is saved under this name.'))}</p>
+      <div class="row"><button type="button" class="sm" id="fNameLab"${lab ? '' : ' disabled'}>Name it from the label</button></div></div>
+    <div><label for="fTu">${f.t === 'radio' ? 'Tooltip for the group (the question screen readers say)' : 'Tooltip (what screen readers say)'}</label><textarea id="fTu" rows="2">${esc(f.tu)}</textarea>
+      ${lab ? `<div class="row"><button type="button" class="sm" id="fUseLab">Use the label: "${esc(lab.slice(0, 60))}"</button></div>` : '<p class="hint">No label found next to this field. Type what it is for, like "Date of birth, month, day and year".</p>'}
+      <p class="hint">Say what to enter and any format, for example "Phone number, 10 digits". Screen readers also say the field type and whether it is required.</p></div>
+    ${f.t === 'radio' ? `<div><label for="fOn">This button's choice</label><input type="text" id="fOn" value="${esc(f.on)}">
+      <p class="hint">Screen readers say it with the group's question, like "Do you have a card? Yes". Each button in a group needs its own choice.</p></div>` : ''}
+    <fieldset class="rangeBox"><legend>Answer</legend>
+      <label class="chk"><input type="radio" name="fReq" value="req"${f.req ? ' checked' : ''}> Required</label>
+      <label class="chk"><input type="radio" name="fReq" value="opt"${f.req ? '' : ' checked'}> Optional</label></fieldset>
+    <label class="chk"><input type="checkbox" id="fRo"${f.ro ? ' checked' : ''}> Read only (people can see it but not change it)</label>
+    ${f.t === 'text' ? `<label class="chk"><input type="checkbox" id="fMulti"${f.multi ? ' checked' : ''}${f.comb ? ' disabled' : ''}> Several lines of text</label>
+      <div><label for="fMax">Character limit</label><input type="number" id="fMax" min="0" max="9999" value="${f.max || 0}" style="width:7em"><p class="hint">0 means no limit.</p></div>
+      <label class="chk"><input type="checkbox" id="fComb"${f.comb ? ' checked' : ''}> Comb: spread the characters evenly, one per box</label>
+      <div class="row"><button type="button" class="sm" id="fCount">Count the printed boxes</button><span class="hint" id="fCountMsg" role="status"></span></div>
+      <p class="hint">A comb field has exactly as many characters as the character limit, like 9 boxes for a 9-digit number.</p>` : ''}
+    ${f.t === 'check' ? `<div><label for="fOn">Value when checked</label><input type="text" id="fOn" value="${esc(f.on || 'Yes')}"></div>` : ''}
+    ${f.t === 'combo' || f.t === 'list' ? `<div><label for="fOpts">Choices, one per line</label><textarea id="fOpts" rows="5">${esc((f.opts || []).map(o => o.e && o.e !== o.d ? o.d + ' | ' + o.e : o.d).join('\n'))}</textarea>
+      <p class="hint">To save a different value than the one shown, write "Shown text | saved value".</p></div>
+      ${f.t === 'combo' ? `<label class="chk"><input type="checkbox" id="fEdit"${f.edit ? ' checked' : ''}> People can type their own answer too</label>` : `<label class="chk"><input type="checkbox" id="fMsel"${f.msel ? ' checked' : ''}> People can pick more than one</label>`}` : ''}
+    <details class="fpos"><summary>Size and position</summary>
+      <div class="row" style="flex-wrap:wrap;gap:8px">${[['fX', 'Left', r.x], ['fY', 'Top', r.y], ['fW', 'Width', r.w], ['fH', 'Height', r.h]].map(([id, l, v]) => `<div><label for="${id}">${l} (pt)</label><input type="number" id="${id}" step="0.5" value="${pt(v)}" style="width:6.5em"></div>`).join('')}</div>
+      <div class="row"><button type="button" class="sm" id="fSnap">Fit to the printed box or line</button></div></details>
+    ${!f.src ? `<label class="chk"><input type="checkbox" id="fBorder"${f.border ? ' checked' : ''}> Draw a border around it (for a field with no printed box)</label>` : ''}
+    ${f.src ? `<label class="chk"><input type="checkbox" id="fRemove"${f.remove ? ' checked' : ''}> Remove this field from the PDF</label>` : ''}
+    <div class="row"><button type="button" id="dDel">${f.src ? 'Take out of the reading order' : 'Delete field'}</button><button type="button" id="fAll">All form fields…</button></div>`;
+}
+let fieldFirst = null; // one undo step for each round of typing in one box
+function fieldEdit(r, label, fn, quiet){
+  if (fieldFirst !== label) { commit(label); fieldFirst = label; }
+  fn(r.f); state.keepDetail = true; render(); state.keepDetail = false;
+  if (!quiet) renderDetailField(r);
+}
+function renderDetailField(r){ const a = document.activeElement, id = a && a.id, s = a && a.selectionStart, e = a && a.selectionEnd; renderDetail(); const b = id && document.getElementById(id); if (b) { b.focus(); try { if (s !== null && s !== undefined) b.setSelectionRange(s, e); } catch {} } }
+function wireFieldPanel(r){
+  const f = r.f, pg = cur(), on = (id, ev, fn) => { const el = $('#' + id); if (el) el.addEventListener(ev, fn); };
+  fieldFirst = null;
+  on('fType', 'change', e => { const t = e.target.value; fieldEdit(r, 'Changed field type to ' + FTYPES[t], f => { const was = f.t; f.t = t;
+    if (t === 'check' && !f.on) f.on = 'Yes'; if (t === 'radio') { f.on = (fieldLabelOf(pg, r) || 'Choice').slice(0, 40); }
+    if (t !== 'text') { f.comb = false; } if ((t === 'combo' || t === 'list') && !(f.opts || []).length) f.opts = [{d: 'Choice 1', e: 'Choice 1'}, {d: 'Choice 2', e: 'Choice 2'}];
+    if (was === 'radio' || t === 'radio') f.name = uniqueName(f.name, r); }); });
+  on('fName', 'input', e => { const v = e.target.value, old = f.name; fieldEdit(r, 'Renamed a form field', () => { if (f.t === 'radio') syncRadio(r, x => { if (x.name === old) x.name = v; }); else f.name = v; }, true);
+    const c = nameClash(v, r), bad = badName(v), m = $('#fNameMsg'); m.textContent = bad || (c ? `Page ${c.pi + 1} already has a field called this. Names must be unique.` : 'Unique. Data from the form is saved under this name.'); m.classList.toggle('bad', !!(c || bad)); });
+  on('fName', 'blur', () => { fieldFirst = null; });
+  on('fNameLab', 'click', () => { const lab = f.t === 'radio' ? (f.qlabel || questionNear(pg, r).text) : fieldLabelOf(pg, r); const n = uniqueName(nameFrom(lab, f.t), r), old = f.name; fieldFirst = null; fieldEdit(r, 'Named a field from its label', () => { if (f.t === 'radio') syncRadio(r, x => { if (x.name === old) x.name = n; }); else f.name = n; }); });
+  on('fTu', 'input', e => { const v = e.target.value; fieldEdit(r, 'Edited a field tooltip', () => { if (f.t === 'radio') syncRadio(r, x => x.tu = v); else f.tu = v; }, true); });
+  on('fTu', 'blur', () => { fieldFirst = null; });
+  on('fUseLab', 'click', () => { const lab = f.t === 'radio' ? (f.qlabel || questionNear(pg, r).text) : fieldLabelOf(pg, r); fieldFirst = null; fieldEdit(r, 'Tooltip from the label', () => { if (f.t === 'radio') syncRadio(r, x => x.tu = lab); else f.tu = lab; }); });
+  on('fOn', 'input', e => { const v = e.target.value; fieldEdit(r, 'Changed a choice value', () => f.on = v, true); });
+  on('fOn', 'blur', () => { fieldFirst = null; });
+  document.querySelectorAll('input[name=fReq]').forEach(x => x.addEventListener('change', e => { const req = e.target.value === 'req'; fieldFirst = null; fieldEdit(r, req ? 'Made a field required' : 'Made a field optional', () => { if (f.t === 'radio') syncRadio(r, x => x.req = req); else f.req = req; }); }));
+  on('fRo', 'change', e => { const v = e.target.checked; fieldFirst = null; fieldEdit(r, v ? 'Made a field read only' : 'Made a field editable', () => { if (f.t === 'radio') syncRadio(r, x => x.ro = v); else f.ro = v; }); });
+  on('fMulti', 'change', e => { fieldFirst = null; fieldEdit(r, 'Changed lines of text', () => f.multi = e.target.checked); });
+  on('fMax', 'input', e => { const v = Math.max(0, Math.min(9999, parseInt(e.target.value) || 0)); fieldEdit(r, 'Changed the character limit', () => f.max = v, true); });
+  on('fMax', 'blur', () => { fieldFirst = null; });
+  on('fComb', 'change', e => { const v = e.target.checked; fieldFirst = null; fieldEdit(r, v ? 'Made a comb field' : 'Turned off comb', () => { f.comb = v; if (v) { f.multi = false; if (!(f.max > 1)) f.max = combCount(pg, r) || f.max; } }); });
+  on('fCount', 'click', () => { const n = combCount(pg, r); if (n > 1) { fieldFirst = null; fieldEdit(r, 'Set comb boxes from the page', () => { f.comb = true; f.max = n; f.multi = false; }); $('#fCountMsg').textContent = `${n} boxes found. Comb is on with a limit of ${n}.`; }
+    else $('#fCountMsg').textContent = 'No row of printed boxes found inside this field. Fit it to the boxes first, or type the number in Character limit.'; });
+  on('fOpts', 'input', e => { const v = e.target.value; fieldEdit(r, 'Edited the choices', () => f.opts = v.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const [d, x] = l.split('|').map(s => s.trim()); return {d, e: x || d}; }), true); });
+  on('fOpts', 'blur', () => { fieldFirst = null; });
+  on('fEdit', 'change', e => { fieldFirst = null; fieldEdit(r, 'Changed typing in a dropdown', () => f.edit = e.target.checked); });
+  on('fMsel', 'change', e => { fieldFirst = null; fieldEdit(r, 'Changed multiple choice', () => f.msel = e.target.checked); });
+  for (const [id, k] of [['fX', 'x'], ['fY', 'y'], ['fW', 'w'], ['fH', 'h']]) { on(id, 'input', e => { const v = parseFloat(e.target.value); if (!isFinite(v) || (k === 'w' || k === 'h') && v < 2) return; fieldEdit(r, 'Moved a form field', () => r[k] = v, true); }); on(id, 'blur', () => { fieldFirst = null; }); }
+  on('fSnap', 'click', () => { const b = snapBox(pg, r); if (!b) { say('No printed box or line found under this field.'); return; } fieldFirst = null; fieldEdit(r, 'Fitted a field to the page', () => { Object.assign(r, {x: b.x, y: b.y, w: b.w, h: b.h}); if (f.t === 'text') { const n = combCount(pg, r); if (n > 1) { f.comb = true; f.max = n; f.multi = false; } } }); });
+  on('fBorder', 'change', e => { fieldFirst = null; fieldEdit(r, 'Changed a field border', () => f.border = e.target.checked); });
+  on('fRemove', 'change', e => { fieldFirst = null; fieldEdit(r, e.target.checked ? 'Removed a field from the PDF' : 'Kept a field in the PDF', () => f.remove = e.target.checked); });
+  on('fAll', 'click', () => openForms());
+}
+
+/* Form fields window: find fields on flat forms, and see and fix every field in one list */
+function openForms(){
+  const dlg = $('#formDlg'); formRows(); if (!dlg.open) dlg.showModal();
+}
+function formRows(){
+  const names = fieldNames(), rows = [];
+  state.pages.forEach((pg, pi) => { pg.regions.forEach(r => { if (isField(r)) rows.push({pi, r, is: fieldIssues(r, pg, names)}); }); pfUnplaced(pg).forEach(pf => rows.push({pi, pf})); });
+  const nf = rows.length, bad = rows.filter(x => x.pf || (x.is || []).some(i => i.sev === 'err')).length;
+  $('#formSum').textContent = !nf ? 'No form fields yet. Find them on the page, or draw them with the Form field tool (F).' : `${nf} field${nf > 1 ? 's' : ''}. ` + (bad ? `${bad} need${bad > 1 ? '' : 's'} fixing.` : 'Every field has a unique name and a tooltip.');
+  $('#formList').innerHTML = rows.map((x, k) => { if (x.pf) return `<tr class="bad"><td>${x.pi + 1}</td><td>${esc(FTYPES[x.pf.f.t])}</td><td>${esc(x.pf.f.name)}</td><td colspan="2"><em>From the PDF, not in the reading order yet.</em></td><td><button type="button" class="sm" data-fadd="${x.pi}">Add page ${x.pi + 1}'s fields</button></td></tr>`;
+    const f = x.r.f, iss = x.is.filter(i => i.sev !== 'tip');
+    return `<tr class="${f.remove ? 'off' : iss.some(i => i.sev === 'err') ? 'bad' : ''}"><td>${x.pi + 1}</td><td>${esc(FTYPES[f.t])}${f.t === 'radio' ? ': ' + esc(f.on) : ''}${f.comb ? ` (comb ${f.max})` : ''}${f.remove ? ' <em>(removed)</em>' : ''}</td>
+      <td><input type="text" data-fk="${k}" data-fp="name" aria-label="Field name, page ${x.pi + 1}" value="${esc(f.name)}" spellcheck="false"></td>
+      <td><input type="text" data-fk="${k}" data-fp="tu" aria-label="Tooltip, page ${x.pi + 1}" value="${esc(f.tu)}"></td>
+      <td><select data-fk="${k}" data-fp="req" aria-label="Required or optional, page ${x.pi + 1}"><option value="1"${f.req ? ' selected' : ''}>Required</option><option value="0"${f.req ? '' : ' selected'}>Optional</option></select></td>
+      <td><button type="button" class="sm" data-fgo="${k}">Go</button>${iss.length ? `<div class="hint ${iss.some(i => i.sev === 'err') ? 'bad' : ''}">${iss.map(i => esc(i.text)).join('; ')}</div>` : ''}</td></tr>`; }).join('');
+  formRows.rows = rows;
+}
+$('#formList').addEventListener('change', e => { const el = e.target.closest('[data-fk]'); if (!el) return; const x = formRows.rows[+el.dataset.fk]; if (!x || !x.r) return; const r = x.r, p = el.dataset.fp, v = el.value;
+  commit(p === 'name' ? 'Renamed a form field' : p === 'tu' ? 'Edited a field tooltip' : 'Changed required or optional');
+  const set = f => { if (p === 'name') f.name = v; else if (p === 'tu') f.tu = v; else f.req = v === '1'; };
+  if (r.f.t === 'radio') { const old = r.f.name; syncRadio(r, f => { if (p !== 'name' || f.name === old) set(f); }); } else set(r.f);
+  render(); formRows(); const again = $(`#formList [data-fk="${el.dataset.fk}"][data-fp="${p}"]`); if (again) again.focus(); });
+$('#formList').addEventListener('click', e => { const g = e.target.closest('[data-fgo]'), a = e.target.closest('[data-fadd]');
+  if (g) { const x = formRows.rows[+g.dataset.fgo]; $('#formDlg').close(); jumpTo(x.pi, x.r.id); }
+  if (a) { const pi = +a.dataset.fadd; commit('Added form fields to the reading order'); const n = addPdfFields(pi); render(); formRows(); say(`${n} field${n === 1 ? '' : 's'} added to the reading order on page ${pi + 1}.`); } });
+$('#formFind').onclick = () => {
+  const all = $('#formScope').value === 'all', pages = all ? state.pages : [cur()];
+  commit(all ? 'Found form fields on all pages' : 'Found form fields'); let n = 0, m = 0;
+  taken = new Set();
+  pages.forEach(pg => { if (pg.slide) return; m += addPdfFields(state.pages.indexOf(pg)); const list = findFields(pg); list.forEach(r => taken.add(r.f.name)); addFields(pg, list); n += list.length; });
+  taken = null;
+  render(); formRows();
+  $('#formMsg').textContent = n || m ? `${n ? `Found ${n} new field${n > 1 ? 's' : ''}.` : ''}${m ? ` ${m} field${m > 1 ? 's' : ''} already in the PDF added to the reading order.` : ''} Check each one: its type, name, tooltip and whether it is required. Undo takes them all away.`.trim()
+    : 'No new fields found. Draw any that are missing with the Form field tool (F): drag a box, or click a printed box or line.';
+};
+$('#formFix').onclick = () => { // fill every empty tooltip from its label, and give unnamed or clashing fields a name from their label
+  commit('Filled in field names and tooltips'); let t = 0, nn = 0; taken = new Set();
+  state.pages.forEach(pg => pg.regions.forEach(r => { if (!isField(r) || r.f.remove) return; const f = r.f, lab = f.t === 'radio' ? (f.qlabel || questionNear(pg, r).text) : fieldLabelOf(pg, r);
+    if (!(f.tu || '').trim() && lab) { if (f.t === 'radio') syncRadio(r, x => x.tu = lab); else f.tu = lab; t++; }
+    if (f.t !== 'radio' && (!f.name || badName(f.name) || nameClash(f.name, r) || taken.has(f.name))) { f.name = uniqueName(nameFrom(lab, f.t), r); nn++; }
+    taken.add(f.name); }));
+  taken = null; render(); formRows();
+  $('#formMsg').textContent = t || nn ? `${t ? `${t} tooltip${t > 1 ? 's' : ''} filled in from the labels. ` : ''}${nn ? `${nn} field${nn > 1 ? 's' : ''} renamed so every name is unique.` : ''}` : 'Nothing to fill in: every field already has a tooltip and a unique name.';
+};
+$('#formClose').onclick = () => $('#formDlg').close();
+$('#formsBtn').onclick = openForms;
+
+function fieldTag(r){ const f = r.f; return FSHORT[f.t] + (f.comb && f.max ? ' ×' + f.max : '') + (f.req ? ' *' : '') + (f.remove ? ' · removed' : !(f.tu || '').trim() ? ' · needs tooltip' : ''); }
+function fieldMarks(r){ const f = r.f; if (f.t !== 'text' || !f.comb || !(f.max > 1) || f.max > 60) return '';
+  let d = ''; for (let i = 1; i < f.max; i++) { const x = r.x + r.w * i / f.max; d += `M${x.toFixed(2)} ${r.y}v${r.h}`; } return `<path class="comb" d="${d}"></path>`; }
+function pfMarks(pg){ if (state.ordering) return ''; return pfUnplaced(pg).map(pf => `<g class="pf" data-pf="${pf.f.src}"><title>${esc(FTYPES[pf.f.t] + ' "' + pf.f.name + '" from the PDF. Not in the reading order yet: click to add it.')}</title><rect x="${pf.x}" y="${pf.y}" width="${pf.w}" height="${pf.h}"></rect></g>`).join(''); }
 function readyIssues(){
-  const out = [], P = n => (state.slides ? 'Slide ' : 'Page ') + (n + 1);
+  const out = [], P = n => (state.slides ? 'Slide ' : 'Page ') + (n + 1), fnames = fieldNames();
   const hs = [];
   state.pages.forEach((pg, i) => {
     const live = pg.regions.filter(r => !r.skip);
@@ -4201,7 +4567,10 @@ function readyIssues(){
       else if (r.kind === 'table' && !(r.desc || '').trim()) out.push({sev: 'tip', text: `${P(i)}: a table has no description (Word's table alt text).`, go: () => jumpTo(i, r.id)});
       if (r.kind === 'math' && !r.latex) out.push({sev: 'warn', text: `${P(i)}: a formula isn't checked yet.`, go: () => jumpTo(i, r.id)});
       if (/^h\d$/.test(r.kind)) hs.push({lv: +r.kind[1], i, id: r.id});
+      if (isField(r)) fieldIssues(r, pg, fnames).forEach(x => out.push({sev: x.sev, text: `${P(i)}: ${r.f.t === 'radio' ? 'radio button "' + (r.f.on || '') + '" in ' : 'field '}"${r.f.name || FTYPES[r.f.t]}" ${x.text}.`, go: () => jumpTo(i, r.id).then(() => $({tu: '#fTu', name: '#fName', max: '#fMax', opts: '#fOpts', on: '#fOn', req: 'input[name=fReq]'}[x.fix])?.focus())}));
     });
+    const un = pfUnplaced(pg).length;
+    if (un) out.push({sev: 'err', text: `${P(i)}: ${un} form field${un > 1 ? 's' : ''} from the PDF ${un > 1 ? 'are' : 'is'} not in the reading order.`, go: () => { commit('Added form fields to the reading order'); addPdfFields(i); showPage(i); }, btn: 'Add'});
   });
   if (state.pages.some(pg => pg.regions.some(r => !r.skip)) && !hs.length) out.push({sev: 'err', text: 'No headings yet. Screen reader users move around by headings.'});
   if (hs.length && hs[0].lv !== 1) out.push({sev: 'warn', text: `The first heading (${P(hs[0].i).toLowerCase()}) is Heading ${hs[0].lv}, not Heading 1.`, go: () => jumpTo(hs[0].i, hs[0].id)});

@@ -1,12 +1,10 @@
-## What's new in 1.0.9
+## What's new in 1.0.10
 
-- **Recent files.** The start screen shows your last 8 documents, with a picture of the first page. Click one to open it again.
-- **Ready to export checklist.** A new card at the top of the side panel lists what still needs fixing, like missing alt text, tables without headers or skipped heading levels. Press Go to jump to each one.
-- **Welcome tour.** A short tour of the main parts runs the first time you open a file. Replay it from Help → Welcome tour.
-- **More settings.** Text size, animations, which type Export opens with, the save folder, and showing recent files.
-- **Saved indicator.** "Saved" next to the file name shows your work is kept.
-- **Smoother feedback.** Progress bars while files open, short confirmation messages at the bottom of the window, and plain-language error messages.
-- **New logo** in the app's header, plus a start-up screen.
-- **Remembers the window.** The app reopens at the same size and place.
-- **Open from Windows.** Right-click a PDF, PowerPoint or picture file and choose Open with → DocuA11y.
-- The user manual covers all of this.
+**Fillable PDF forms in tagged PDF export.**
+
+- **Fields already in a PDF** show as dashed orange outlines. Auto tag page puts each one in the reading order, right after its label.
+- **Printed forms with no fields:** Tools → Form fields → Find form fields turns blank lines, empty boxes, rows of comb boxes, checkboxes, circles and underscores into real fields. The new Form field tool (F) adds them by hand: click a printed box or line, or drag a box.
+- **Every field's settings:** type, a unique field name (ID), a tooltip screen readers say, Required or Optional, Read only, character limit, comb boxes (with "Count the printed boxes"), choices for dropdowns, and radio button choices.
+- **Form fields window:** lists every field, lets you edit names, tooltips and Required or Optional in place, and fills in missing ones from the labels.
+- **Checks:** Ready to export flags missing tooltips, duplicate names, wrong comb counts and fields left out of the reading order.
+- **The tagged PDF:** each field gets a Form tag in reading order, the Tab key follows the same order, and the fonts the fields use are embedded. Test forms pass PDF/UA.

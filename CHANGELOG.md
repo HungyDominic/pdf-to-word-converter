@@ -1,5 +1,8 @@
 # Changes
 
+## 1.0.10
+- Fillable PDF forms in tagged PDF export: fields from the PDF in reading order, Find form fields for printed forms, Form field tool, unique names, tooltips, required or optional, comb boxes, Form fields window and checks, embedded field fonts.
+
 ## 1.0.9
 - Recent files, Ready to export checklist, welcome tour, more settings (text size, animations, export defaults), Saved indicator, progress bars and messages, new header logo and splash, window size remembered, open PowerPoint and pictures from Windows.
 

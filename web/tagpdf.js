@@ -241,6 +241,31 @@ function ser(v){
 }
 const txt = s => { s = String(s); if (/^[\x20-\x7e]*$/.test(s)) return new Str(enc.encode(s)); // text strings: UTF-16BE when not plain ASCII
   const o = [0xfe, 0xff]; for (const ch of s) { let c = ch.codePointAt(0); if (c > 0xffff) { c -= 0x10000; const hi = 0xd800 + (c >> 10), lo = 0xdc00 + (c & 1023); o.push(hi >> 8, hi & 255, lo >> 8, lo & 255); } else o.push(c >> 8, c & 255); } return new Str(Uint8Array.from(o)); };
+const strText = v => { const b = v.b; if (b[0] === 0xfe && b[1] === 0xff) { let o = ''; for (let i = 2; i + 1 < b.length; i += 2) o += String.fromCharCode(b[i] << 8 | b[i + 1]); return o; } if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return new TextDecoder().decode(b.subarray(3)); return String.fromCharCode(...b); };
+// widths and sizes from a TrueType font, for a simple WinAnsi font made from it (codes 32 to 255)
+function ttfMetrics(u8){
+  try { const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), nt = dv.getUint16(4), T = {};
+    for (let i = 0; i < nt; i++) { const o = 12 + i * 16; T[String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3])] = dv.getUint32(o + 8); }
+    if (T.head === undefined || T.hhea === undefined || T.hmtx === undefined || T.cmap === undefined) return null;
+    const upm = dv.getUint16(T.head + 18), sc = v => Math.round(v * 1000 / upm), nh = dv.getUint16(T.hhea + 34);
+    const bbox = [dv.getInt16(T.head + 36), dv.getInt16(T.head + 38), dv.getInt16(T.head + 40), dv.getInt16(T.head + 42)].map(sc);
+    let sub = -1; const nsub = dv.getUint16(T.cmap + 2); for (let i = 0; i < nsub; i++) { const r = T.cmap + 4 + i * 8; if (dv.getUint16(r) === 3 && dv.getUint16(r + 2) === 1) sub = T.cmap + dv.getUint32(r + 4); }
+    if (sub < 0 || dv.getUint16(sub) !== 4) return null;
+    const segX2 = dv.getUint16(sub + 6), ends = sub + 14, starts = ends + segX2 + 2, deltas = starts + segX2, ros = deltas + segX2;
+    const gid = u => { for (let i = 0; i < segX2 / 2; i++) { const e = dv.getUint16(ends + i * 2); if (u > e) continue; const st = dv.getUint16(starts + i * 2); if (u < st) return 0;
+      const d = dv.getInt16(deltas + i * 2), ro = dv.getUint16(ros + i * 2); if (!ro) return (u + d) & 0xffff; const g = dv.getUint16(ros + i * 2 + ro + (u - st) * 2); return g ? (g + d) & 0xffff : 0; } return 0; };
+    const adv = g => dv.getUint16(T.hmtx + Math.min(g, nh - 1) * 4);
+    const uni = {}; for (const [u, c] of Object.entries(WA)) uni[c] = +u;
+    const widths = []; for (let c = 32; c <= 255; c++) { const u = uni[c] || (c >= 160 || c <= 126 ? c : 0); widths.push(u ? sc(adv(gid(u))) : 0); }
+    let ps = ''; const os2 = T['OS/2'];
+    const asc = sc(dv.getInt16(T.hhea + 4)), desc = sc(dv.getInt16(T.hhea + 6)), cap = os2 !== undefined && dv.getUint16(os2) >= 2 ? sc(dv.getInt16(os2 + 88)) : Math.round(asc * 0.7);
+    const macStyle = dv.getUint16(T.head + 44);
+    if (T.name !== undefined) { const nm = T.name, cnt = dv.getUint16(nm + 2), so = nm + dv.getUint16(nm + 4);
+      for (let i = 0; i < cnt; i++) { const r = nm + 6 + i * 12; if (dv.getUint16(r + 6) !== 6) continue; const pid = dv.getUint16(r), len = dv.getUint16(r + 8), off = dv.getUint16(r + 10);
+        let t = ''; if (pid === 3 || pid === 0) for (let k = 0; k < len; k += 2) t += String.fromCharCode(dv.getUint16(so + off + k)); else for (let k = 0; k < len; k++) t += String.fromCharCode(u8[so + off + k]); if (t) { ps = t; break; } } }
+    return {widths, bbox, asc, desc, cap, ps, bold: !!(macStyle & 1), italic: !!(macStyle & 2)};
+  } catch { return null; }
+}
 // text to Windows (WinAnsi) codes; letters it cannot hold become '?'
 const WA = {0x20AC:128,0x201A:130,0x192:131,0x201E:132,0x2026:133,0x2020:134,0x2021:135,0x2C6:136,0x2030:137,0x160:138,0x2039:139,0x152:140,0x17D:142,0x2018:145,0x2019:146,0x201C:147,0x201D:148,0x2022:149,0x2013:150,0x2014:151,0x2DC:152,0x2122:153,0x161:154,0x203A:155,0x153:156,0x17E:158,0x178:159};
 const winAnsi = t => [...String(t).normalize('NFC')].map(ch => { const u = ch.codePointAt(0); return u >= 32 && u <= 126 ? u : u >= 160 && u <= 255 ? u : WA[u] || 63; });
@@ -578,14 +603,179 @@ async function build(bytes, opts){
     fontsMissing.delete(name); fontsEmbedded.push(name);
   }
 
+  /* ---------- form fields: the fields set up in the tool are written into the form (AcroForm), each with its tooltip, name, flags and box ---------- */
+  const widgetOf = new Map(), handled = new Set(); // block id -> {ref, dict}; widgets that get their Form tag from a block
+  let acroOut = null;
+  if (opts.forms && (opts.forms.some(f => f && f.length) || opts.only)) {
+    const root0 = await pdf.get(pdf.trailer.get('Root')), acroRef = root0.get('AcroForm'), acro0 = await pdf.get(acroRef);
+    const acro = new Map(acro0 instanceof Map ? acro0 : []);
+    let top = ((await pdf.get(acro.get('Fields'))) || []).slice();
+    const latest = async r => r instanceof Ref ? (out.has(r.n) ? out.get(r.n).val : await pdf.get(r)) : r;
+    const edited = new Map(); // object number -> dict being changed (written at the end)
+    const ed = async r => { if (!(r instanceof Ref)) return null; if (!edited.has(r.n)) { const v = await latest(r); if (!(v instanceof Map)) return null; edited.set(r.n, new Map(v)); } return edited.get(r.n); };
+    const INH = ['FT', 'Ff', 'V', 'DV', 'DA', 'Q', 'Opt', 'MaxLen', 'TU', 'AA', 'DR'];
+    const fullName = async r => { const parts = []; let d = await ed(r); for (let i = 0; d && i < 30; i++) { const t = d.get('T'); if (t instanceof Str) parts.unshift(strText(t)); const p = d.get('Parent'); d = p ? await ed(p) : null; } return parts.join('.'); };
+    const inhGet = async (r, k) => { let d = await ed(r); for (let i = 0; d && i < 30; i++) { if (d.has(k)) return await pdf.get(d.get(k)); const p = d.get('Parent'); d = p ? await ed(p) : null; } return undefined; };
+    const dropKid = async (parentRef, kidRef) => { const p = await ed(parentRef); if (!p) return; const K = ((await pdf.get(p.get('Kids'))) || []).filter(k => !(k instanceof Ref && k.n === kidRef.n)); p.set('Kids', K); return K.length; };
+    const unhook = async (fieldRef) => { // take a field out of the form: out of its parent's kids, or out of the top list
+      const d = await ed(fieldRef), par = d && d.get('Parent');
+      if (par instanceof Ref) { const left = await dropKid(par, fieldRef); if (!left) await unhook(par); }
+      else top = top.filter(k => !(k instanceof Ref && k.n === fieldRef.n));
+    };
+    const pageAnnots = async pi => { const P = pageInfo[pi]; const a = await pdf.get(P.page.get('Annots')); const arr = Array.isArray(a) ? a.slice() : []; P.page.set('Annots', arr); return arr; };
+    const helv = alloc(), zadb = alloc(); let usedHelv = false, usedZa = false, helvEmb = null;
+    put(helv.n, D('Type', N('Font'), 'Subtype', N('Type1'), 'BaseFont', N('Helvetica'), 'Encoding', N('WinAnsiEncoding')));
+    put(zadb.n, D('Type', N('Font'), 'Subtype', N('Type1'), 'BaseFont', N('ZapfDingbats')));
+    const apStream = (w, h, body, border) => { const r = alloc(), s = enc.encode((border ? `q 0.5 G 0.75 w 0.375 0.375 ${(w - 0.75).toFixed(2)} ${(h - 0.75).toFixed(2)} re S Q\n` : '') + body);
+      put(r.n, D('Type', N('XObject'), 'Subtype', N('Form'), 'BBox', [0, 0, +w.toFixed(2), +h.toFixed(2)], 'Resources', new Map(), 'Length', s.length), s); return r; };
+    const checkMark = (w, h) => { const s = Math.min(w, h), ox = (w - s) / 2, oy = (h - s) / 2, p = (x, y) => `${(ox + x * s).toFixed(2)} ${(oy + y * s).toFixed(2)}`;
+      return `q 0 g 0 G ${(s * 0.11).toFixed(2)} w 1 J 1 j ${p(0.2, 0.52)} m ${p(0.42, 0.28)} l ${p(0.8, 0.76)} l S Q`; };
+    const dot = (w, h) => { const r = Math.min(w, h) * 0.27, cx = w / 2, cy = h / 2, k = r * 0.5523, f = v => v.toFixed(2);
+      return `q 0 g ${f(cx + r)} ${f(cy)} m ${f(cx + r)} ${f(cy + k)} ${f(cx + k)} ${f(cy + r)} ${f(cx)} ${f(cy + r)} c ${f(cx - k)} ${f(cy + r)} ${f(cx - r)} ${f(cy + k)} ${f(cx - r)} ${f(cy)} c ${f(cx - r)} ${f(cy - k)} ${f(cx - k)} ${f(cy - r)} ${f(cx)} ${f(cy - r)} c ${f(cx + k)} ${f(cy - r)} ${f(cx + r)} ${f(cy - k)} ${f(cx + r)} ${f(cy)} c f Q`; };
+    const FT = {text: 'Tx', check: 'Btn', radio: 'Btn', button: 'Btn', combo: 'Ch', list: 'Ch', sig: 'Sig'};
+    const flagsFor = (f, base) => { let ff = base || 0; const bit = (n, on) => { ff = on ? ff | (1 << (n - 1)) : ff & ~(1 << (n - 1)); };
+      bit(1, f.ro); bit(2, f.req);
+      if (f.t === 'text') { bit(13, f.multi && !f.comb); bit(25, f.comb && f.max > 0); if (f.comb) { bit(14, false); bit(21, false); } }
+      if (f.t === 'radio') { bit(16, true); bit(15, true); bit(17, false); }
+      if (f.t === 'check') { bit(16, false); bit(17, false); }
+      if (f.t === 'combo' || f.t === 'list') { bit(18, f.t === 'combo'); bit(19, f.t === 'combo' && !!f.edit); bit(22, f.t === 'list' && !!f.msel); }
+      return ff; };
+    const optArr = f => (f.opts || []).map(o => o.e && o.e !== o.d ? [txt(o.e), txt(o.d)] : txt(o.d));
+    const typeOf = async wref => { const ft = (await inhGet(wref, 'FT'))?.s, ff = (await inhGet(wref, 'Ff')) || 0;
+      return ft === 'Tx' ? 'text' : ft === 'Sig' ? 'sig' : ft === 'Ch' ? (ff & (1 << 17) ? 'combo' : 'list') : ff & (1 << 16) ? 'button' : ff & (1 << 15) ? 'radio' : 'check'; };
+    const setFieldProps = async (fd, f, keepFlags, isNew) => { // fd: the field dict (for radio buttons: the group)
+      fd.set('FT', N(FT[f.t])); if (isNew) fd.set('T', txt(f.name)); if ((f.tu || '').trim()) fd.set('TU', txt(f.tu.trim())); else fd.delete('TU');
+      fd.set('Ff', flagsFor(f, keepFlags));
+      if (f.t === 'text') { if (f.max > 0) fd.set('MaxLen', f.max | 0); else fd.delete('MaxLen'); if (!fd.has('DA')) { fd.set('DA', txt('/Helv 0 Tf 0 g')); usedHelv = true; } }
+      if (f.t === 'combo' || f.t === 'list') { fd.set('Opt', optArr(f)); if (!fd.has('DA')) { fd.set('DA', txt('/Helv 0 Tf 0 g')); usedHelv = true; } }
+    };
+    const flatten = async fref => { // a renamed field that sat inside another field moves to the top, keeping what it inherited
+      const d = await ed(fref); if (!d || !(d.get('Parent') instanceof Ref)) return;
+      for (const k of INH) if (!d.has(k)) { const v = await inhGet(fref, k); if (v !== undefined && v !== null) d.set(k, v); }
+      const par = d.get('Parent'); d.delete('Parent'); const left = await dropKid(par, fref); if (!left) await unhook(par);
+      top.push(fref);
+    };
+    const groups = new Map(); // radio group name -> field ref
+    const all = []; (opts.forms || []).forEach((list, pi) => (list || []).forEach(f => all.push({...f, pi})));
+    // 1. fields that were already in the PDF
+    for (const f of all.filter(f => f.src)) {
+      if (!pageInfo[f.pi]) continue;
+      const wref = new Ref(f.src, 0), w = await ed(wref); if (!w) continue;
+      const fref = w.has('T') || !(w.get('Parent') instanceof Ref) ? wref : w.get('Parent'); // the field: the widget itself, or its parent (radio groups, shared fields)
+      const was = await typeOf(wref);
+      if (f.remove || was !== f.t) { // removed, or its type changed: the old one goes, a changed one is made again below
+        const ann = await pageAnnots(f.pi); pageInfo[f.pi].page.set('Annots', ann.filter(a => !(a instanceof Ref && a.n === wref.n)));
+        if (fref === wref) await unhook(wref); else { const left = await dropKid(fref, wref); if (!left) await unhook(fref); }
+        if (f.remove) continue; f.src = null; f.retyped = true; continue;
+      }
+      const fd = await ed(fref);
+      if (await fullName(fref) !== f.name) { await flatten(fref); fd.set('T', txt(f.name)); }
+      const keep = (await inhGet(fref, 'Ff')) || 0;
+      if (f.t === 'radio') { groups.set(f.name, fref);
+        // this button's own choice value: the name of its "on" look
+        const apd = await pdf.get(w.get('AP')), nd = apd instanceof Map ? await pdf.get(apd.get('N')) : null;
+        if (nd instanceof Map && f.on) { const cur = [...nd.keys()].find(k => k !== 'Off'); if (cur && cur !== f.on) {
+          const ren = async v => { const m = await pdf.get(v); if (!(m instanceof Map)) return v; const o = new Map(); for (const [k, x] of m) o.set(k === cur ? f.on : k, x); return o; };
+          const a2 = new Map(apd); for (const k of ['N', 'D', 'R']) if (a2.has(k)) a2.set(k, await ren(a2.get(k))); w.set('AP', a2);
+          if (w.get('AS')?.s === cur) w.set('AS', N(f.on)); } }
+      }
+      if (f.t === 'check' && f.on) { const apd = await pdf.get(w.get('AP')), nd = apd instanceof Map ? await pdf.get(apd.get('N')) : null;
+        if (nd instanceof Map) { const cur = [...nd.keys()].find(k => k !== 'Off'); if (cur && cur !== f.on) { const ren = async v => { const m = await pdf.get(v); if (!(m instanceof Map)) return v; const o = new Map(); for (const [k, x] of m) o.set(k === cur ? f.on : k, x); return o; };
+          const a2 = new Map(apd); for (const k of ['N', 'D', 'R']) if (a2.has(k)) a2.set(k, await ren(a2.get(k))); w.set('AP', a2); if (w.get('AS')?.s === cur) w.set('AS', N(f.on)); if ((await pdf.get(fd.get('V')))?.s === cur) fd.set('V', N(f.on)); } } }
+      await setFieldProps(fd, f, keep);
+      const r0 = (await pdf.get(w.get('Rect'))) || [0, 0, 0, 0];
+      if (f.rect.some((v, k) => Math.abs(v - [Math.min(r0[0], r0[2]), Math.min(r0[1], r0[3]), Math.max(r0[0], r0[2]), Math.max(r0[1], r0[3])][k]) > 0.5)) w.set('Rect', f.rect.map(v => +v.toFixed(2)));
+      w.set('F', ((w.get('F') || 0) & ~(1 | 2 | 32)) | 4); // printable, not hidden
+      if (!w.get('P')) w.set('P', pageInfo[f.pi].ref);
+      widgetOf.set(f.id, {ref: wref, pi: f.pi});
+    }
+    // 2. new fields (and ones whose type changed)
+    for (const f of all.filter(f => !f.src && !f.remove)) {
+      if (!pageInfo[f.pi]) continue;
+      const P = pageInfo[f.pi], [x0, y0, x1, y1] = f.rect, w = x1 - x0, h = y1 - y0, wref = alloc();
+      const wd = D('Type', N('Annot'), 'Subtype', N('Widget'), 'Rect', f.rect.map(v => +v.toFixed(2)), 'P', P.ref, 'F', 4);
+      const mk = new Map(); if (f.border) { mk.set('BC', [0.5, 0.5, 0.5]); wd.set('BS', D('W', 0.75, 'S', N('S'))); } else wd.set('Border', [0, 0, 0]);
+      if (f.t === 'radio') {
+        let g = groups.get(f.name);
+        if (!g) { g = alloc(); groups.set(f.name, g); const gd = new Map(); await setFieldProps(gd, f, 0, true); gd.set('Kids', []); gd.set('V', N('Off')); edited.set(g.n, gd); top.push(g); }
+        const gd = await ed(g); gd.set('Kids', [...((await pdf.get(gd.get('Kids'))) || []), wref]);
+        wd.set('Parent', g); mk.set('CA', txt('l')); wd.set('DA', txt('/ZaDb 0 Tf 0 g')); usedZa = true;
+        wd.set('AS', N('Off')); wd.set('AP', D('N', D(f.on || 'Choice', apStream(w, h, dot(w, h), f.border), 'Off', apStream(w, h, '', f.border))));
+      } else {
+        await setFieldProps(wd, f, 0, true);
+        if (f.t === 'check') { mk.set('CA', txt('4')); wd.set('DA', txt('/ZaDb 0 Tf 0 g')); usedZa = true; wd.set('V', N('Off')); wd.set('AS', N('Off'));
+          wd.set('AP', D('N', D(f.on || 'Yes', apStream(w, h, checkMark(w, h), f.border), 'Off', apStream(w, h, '', f.border)))); }
+        else wd.set('AP', D('N', apStream(w, h, f.t === 'sig' ? '' : '/Tx BMC EMC', f.border)));
+        if (f.t === 'text') wd.set('Q', f.q || 0);
+        top.push(wref);
+      }
+      wd.set('MK', mk);
+      edited.set(wref.n, wd);
+      (await pageAnnots(f.pi)).push(wref);
+      widgetOf.set(f.id, {ref: wref, pi: f.pi});
+    }
+    // 3. a page-range export keeps only fields that have a widget on an exported page
+    if (opts.only) {
+      const on = new Set(); for (const P of pageInfo) if (P) { const a = await pdf.get(P.page.get('Annots')); if (Array.isArray(a)) a.forEach(r => r instanceof Ref && on.add(r.n)); }
+      const keep = async r => { if (!(r instanceof Ref)) return false; if (on.has(r.n)) return true; const d = await ed(r); const K = d ? await pdf.get(d.get('Kids')) : null; if (!Array.isArray(K)) return false;
+        const k2 = []; for (const k of K) if (await keep(k)) k2.push(k); if (k2.length !== K.length) d.set('Kids', k2); return k2.length > 0; };
+      const t2 = []; for (const r of top) if (await keep(r)) t2.push(r); top = t2;
+    }
+    // field looks (appearance streams) often use fonts that are not in the file, such as Helvetica: embed a matching font so PDF/UA passes
+    if (opts.getFont) {
+      const made = new Map(); // base font name -> new font ref (or null)
+      const embedFor = async (f) => {
+        const st = f.get('Subtype')?.s, base = f.get('BaseFont')?.s || ''; if (st !== 'Type1' && st !== 'TrueType') return null;
+        if (/^(ZapfDingbats|Symbol)$/i.test(base) || /Dingbat|Symbol/i.test(base)) return null;
+        const fd = await pdf.get(f.get('FontDescriptor')); if (fd instanceof Map && (fd.has('FontFile') || fd.has('FontFile2') || fd.has('FontFile3'))) return null;
+        if (made.has(base)) return made.get(base);
+        let prog = null; try { prog = await opts.getFont(base, {flags: (fd instanceof Map && fd.get('Flags')) || 32}); } catch {}
+        const m = prog && ttfMetrics(prog); if (!m) { made.set(base, null); return null; }
+        const fileRef = alloc(), comp = await deflate(prog); put(fileRef.n, D('Length1', prog.length, 'Filter', N('FlateDecode')), comp);
+        const fdr = alloc(), fr = alloc(), name = (m.ps || base).replace(/[^A-Za-z0-9+-]/g, '');
+        put(fdr.n, D('Type', N('FontDescriptor'), 'FontName', N(name), 'Flags', 32 | (m.italic ? 64 : 0), 'FontBBox', m.bbox, 'ItalicAngle', m.italic ? -12 : 0, 'Ascent', m.asc, 'Descent', m.desc, 'CapHeight', m.cap, 'StemV', m.bold ? 140 : 80, 'FontFile2', fileRef));
+        put(fr.n, D('Type', N('Font'), 'Subtype', N('TrueType'), 'BaseFont', N(name), 'FirstChar', 32, 'LastChar', 255, 'Widths', m.widths, 'Encoding', N('WinAnsiEncoding'), 'FontDescriptor', fdr));
+        made.set(base, fr); fontsEmbedded.push(base + ' (form fields)'); return fr;
+      };
+      const fixRes = async resV => { const res = await pdf.get(resV); if (!(res instanceof Map)) return null; const fonts = await pdf.get(res.get('Font')); if (!(fonts instanceof Map)) return null;
+        let ch = false; const nf = new Map(fonts); for (const [k, v] of fonts) { const f = await pdf.get(v); if (!(f instanceof Map)) continue; const r = await embedFor(f); if (r) { nf.set(k, r); ch = true; } }
+        if (!ch) return null; const nr = new Map(res); nr.set('Font', nf); return nr; };
+      const fixStream = async ref => { if (!(ref instanceof Ref)) return; const x = out.has(ref.n) && out.get(ref.n).stream ? {dict: out.get(ref.n).val, raw: out.get(ref.n).stream} : await pdf.get(ref); if (!(x instanceof Stream) && !(x && x.raw)) return;
+        const nr = await fixRes(x.dict.get('Resources')); if (nr) { const d = new Map(x.dict); d.set('Resources', nr); put(ref.n, d, x.raw); } };
+      for (const P of pageInfo) { if (!P) continue; const ann = await pdf.get(P.page.get('Annots')); if (!Array.isArray(ann)) continue;
+        for (const a of ann) { const w = a instanceof Ref && edited.has(a.n) ? edited.get(a.n) : await pdf.get(a); if (!(w instanceof Map) || w.get('Subtype')?.s !== 'Widget') continue;
+          const apd = await pdf.get(w.get('AP')); if (!(apd instanceof Map)) continue;
+          for (const k of ['N', 'D', 'R']) { const v = apd.get(k); if (v === undefined) continue; const dv = v instanceof Ref ? await pdf.get(v) : v;
+            if (dv instanceof Map) { for (const [, s] of dv) await fixStream(s); } else await fixStream(v); } } }
+      const drFonts = await pdf.get(((await pdf.get(acro.get('DR'))) || new Map()).get('Font')); void drFonts;
+      helvEmb = await embedFor(D('Subtype', N('Type1'), 'BaseFont', N('Helvetica')));
+    }
+    for (const [n, d] of edited) put(n, d);
+    for (const f of all) { const W = widgetOf.get(f.id); if (W) W.dict = edited.get(W.ref.n); }
+    const dr = new Map((await pdf.get(acro.get('DR'))) || []), fonts = new Map((await pdf.get(dr.get('Font'))) || []);
+    if (usedHelv || top.length) { const h0 = await pdf.get(fonts.get('Helv')); if (!fonts.has('Helv') || (helvEmb && h0 instanceof Map && h0.get('BaseFont')?.s === 'Helvetica')) fonts.set('Helv', helvEmb || helv); } if (usedZa && !fonts.has('ZaDb')) fonts.set('ZaDb', zadb);
+    dr.set('Font', fonts); acro.set('DR', dr); if (!acro.has('DA')) acro.set('DA', txt('/Helv 0 Tf 0 g'));
+    acro.set('Fields', top);
+    if (acro.has('XFA')) { acro.delete('XFA'); warn.push('This PDF also had an XFA (LiveCycle) form. It was taken out, so every PDF reader uses the accessible form fields.'); }
+    acroOut = acroRef instanceof Ref ? acroRef : alloc(); put(acroOut.n, acro);
+  }
+
   /* ---------- structure tree ---------- */
   const root = await pdf.get(pdf.trailer.get('Root')), cat = new Map(root);
   const docRef = alloc(), strRef = alloc(), ptRef = alloc();
   const elemOfKey = new Map(), parentTree = [];
+  let nextKey = pageRefs.length; const ptNums = [];
   const pageRefOf = pi => pageInfo[pi].ref;
   const TEXTATTR = new Set(['Summary', 'ActualText']);
   // children first, so an element with nothing in it gets no object number at all
   const mkElem = spec => {
+    if (spec.field) { // a form field: its Form tag points at the field's widget on the page
+      const W = widgetOf.get(spec.field); if (!W || !W.dict) return null;
+      const ref = alloc(), skey = nextKey++; W.dict.set('StructParent', skey); put(W.ref.n, W.dict); handled.add(W.ref.n); ptNums.push(skey, ref);
+      const d = D('Type', N('StructElem'), 'S', N('Form'), 'P', null, 'Pg', pageRefOf(W.pi), 'K', D('Type', N('OBJR'), 'Obj', W.ref, 'Pg', pageRefOf(W.pi)));
+      if (spec.alt) d.set('Alt', txt(spec.alt)); if (spec.lang) d.set('Lang', txt(spec.lang));
+      put(ref.n, d); return {ref, d, spec, pg: W.pi, first: null};
+    }
     const mine = spec.key ? (mc.get(spec.key) || []) : [];
     const kidRecs = []; for (const c of spec.children || []) { const r = mkElem(c); if (r) kidRecs.push(r); }
     if (!mine.length && !kidRecs.length && !spec.keepEmpty) return null;
@@ -618,11 +808,11 @@ async function build(bytes, opts){
   // content that was tagged but has no place in the tree (should not happen): give it a paragraph so nothing is left without a parent
   for (const [key] of mc) if (!elemOfKey.has(key)) { const r = mkElem({tag: 'P', key}); if (r) { r.d.set('P', docRef); topKids.push(r.ref); warn.push('Some content had no block in the reading order, so it was added at the end as a paragraph.'); } }
   // annotations: links go into a Link tag inside the block they sit on; other annotations get their own tag
-  let nextKey = pageRefs.length; const ptNums = [];
   for (let pi = 0; pi < pageInfo.length; pi++) {
     const P = pageInfo[pi]; if (!P) continue; const annots = await pdf.get(P.page.get('Annots')); if (!Array.isArray(annots)) continue;
     const newArr = [];
     for (const a of annots) {
+      if (a instanceof Ref && handled.has(a.n)) { newArr.push(a); continue; } // a form field already tagged where its block is
       let ad = await pdf.get(a); if (!(ad instanceof Map)) { newArr.push(a); continue; }
       const st = ad.get('Subtype')?.s; if (st === 'Popup') { newArr.push(a); continue; }
       const flags = ad.get('F') || 0; if (flags & 2) { newArr.push(a); continue; } // hidden
@@ -696,6 +886,7 @@ async function build(bytes, opts){
     if (changed) { if (ocRef instanceof Ref) put(ocRef.n, o2); else cat.set('OCProperties', o2); }
   }
   const vprefs = new Map((await pdf.get(cat.get('ViewerPreferences'))) || []); vprefs.set('DisplayDocTitle', true);
+  if (acroOut) cat.set('AcroForm', acroOut);
   cat.set('StructTreeRoot', strRef); cat.set('MarkInfo', D('Marked', true)); cat.set('Lang', txt(opts.lang)); cat.set('ViewerPreferences', vprefs); cat.set('Metadata', mref);
   const ver = dec.decode(bytes.subarray(0, 12)).match(/%PDF-(\d\.\d)/); if (!ver || +ver[1] < 1.7) cat.set('Version', N('1.7'));
   // a page-range export: a new page list with only the chosen pages, each carrying the settings it used to get from the old list
