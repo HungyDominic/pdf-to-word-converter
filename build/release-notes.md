@@ -1,8 +1,10 @@
-## DocuA11y 1.0.23
+## DocuA11y 1.0.24
 
-**Smarter math blocks**
+**Smarter auto tag**
 
-- Tables of results and chart axes are no longer tagged as formulas.
-- Formulas in two-column pages are no longer joined with math from the other column.
-- A formula that carries on to a second line stays one Math block, and an equation number set just below a formula is kept with it.
-- A page with two columns of text is no longer mistaken for one big table.
+- Pages with two columns are read one column at a time, so lines no longer mix the two columns.
+- Text that repeats on every page (journal name, page numbers, "Downloaded from…" lines in the margin) is left out automatically.
+- A big first letter at the start of an article joins its word ("This", not "T" and "his").
+- Heading levels come from the whole document: for example, headings in capitals become Heading 2 and bold or italic ones become Heading 3. Figure and table captions and author lines are no longer headings.
+- A paragraph cut by the end of a column or page is joined back into one paragraph in Word. You can untick "Carries on the paragraph before it" in the side panel.
+- Significance stars in results tables stay with their numbers.

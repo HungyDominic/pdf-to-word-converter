@@ -265,7 +265,7 @@ const inside = (pt, b) => pt[0] >= b.x && pt[0] <= b.x+b.w && pt[1] >= b.y && pt
 
 /* ---------- text into lines and blocks ---------- */
 /* superscript note numbers (raised, smaller) belong to the line below them, not to a line of their own */
-const SUPRE = /^\s*[\d,\-–*†‡§.;:]+\s*$/; // a raised full stop can come with the number
+const SUPRE = /^\s*[\d,\-–*∗†‡§.;:]+\s*$/; // a raised full stop can come with the number
 /* math scripts: a small piece raised or lowered right after a letter in a formula (τᵢ, x², U′, τ*) is written with Unicode
    script characters, so the text keeps it and the Word export can turn it into a real equation */
 const SCRIPTRE = /^[\p{L}\d′″‴*∗+\-−=()]{1,6}$/u;
@@ -309,7 +309,7 @@ function markSups(items){
     // a subscript: lowered and smaller, right after a letter of a formula (τᵢ, x₁)
     if (low && mathHost(low, s, items)) { const sc = scriptOf(t, SUBCH); if (sc) { out[k] = {...s, base: low.base, msc: sc, hostSize: low.size, host: low}; continue; } }
     // a limit or other small piece set under the end of a word in a sentence (lim with MVP↓0 under it) stays on that word's line
-    if (!SUPRE.test(s.str)) { const under = items.find(h => h !== s && h.size >= s.size * 1.2 && /\S/.test(h.str) && s.base - h.base > h.size * 0.15 && s.base - h.base < h.size * 0.9 && s.x >= h.x + h.w - h.size * 1.5 && s.x <= h.x + h.w + h.size * 0.3);
+    if (!SUPRE.test(s.str)) { const under = items.find(h => h !== s && h.size >= s.size * 1.2 && /\S/.test(h.str) && s.base - h.base > h.size * 0.15 && s.base - h.base < h.size * 0.9 && s.x >= h.x + h.w - h.size * 1.5 && s.x <= h.x + h.w + h.size * 2.5);
       if (under) out[k] = {...s, base: under.base, hostSize: under.size, host: under}; }
   }
   return out;
@@ -317,7 +317,7 @@ function markSups(items){
 // "3,4" → [^3][^4], "5–7" → [^5][^6][^7]: one token per note
 const supTokens = str => str.trim().split(/\s*,\s*/).filter(Boolean).flatMap(p => { const m = p.match(/^(\d+)[\-–](\d+)$/);
   if (m && +m[2] > +m[1] && +m[2] - +m[1] < 30) { const o = []; for (let n = +m[1]; n <= +m[2]; n++) o.push(n); return o; } return [p]; }).map(n => `[^${n}]`).join('');
-function toLines(items){
+function toLines(items, gs = []){
   items = markSups(items);
   const sorted = items.slice().sort((a, b) => a.base - b.base);
   const rows = [];
@@ -333,7 +333,7 @@ function toLines(items){
     for (const it of r.items) {
       const gap = cur ? it.x - cur.right : 0;
       const markerOnly = cur && MARKER.test(cur.items.map(i => i.str).join(''));
-      if (!cur || (gap > Math.max(it.size, cur.size) * 1.1 && !(markerOnly && gap < it.size * 4))) { cur = {items: [], right: it.x, size: it.size}; lines.push(cur); }
+      if (!cur || (gap > Math.max(it.size, cur.size) * 1.1 && !(markerOnly && gap < it.size * 4)) || gs.length && acrossGutter(gs, cur.right, it.x, r.items)) { cur = {items: [], right: it.x, size: it.size}; lines.push(cur); }
       cur.items.push(it); cur.right = Math.max(cur.right, it.x + it.w);
     }
   }
@@ -363,14 +363,14 @@ function toLines(items){
 
 /* Justified text can stretch the spaces in a line so far that its words look like separate pieces.
    Pieces on the same row are joined again when a nearby line of the same size spans all of them. */
-function mergeJustified(lines){
+function mergeJustified(lines, gs = []){
   lines = lines.slice().sort((a, b) => a.y - b.y || a.x - b.x);
   const out = [];
   for (const ln of lines) {
     const prev = out[out.length - 1];
     if (prev && Math.abs(ln.y - prev.y) < Math.min(ln.h, prev.h) * 0.4 && Math.abs(ln.size - prev.size) < prev.size * 0.12) {
       const gap = ln.x - (prev.x + prev.w), x0 = prev.x, x1 = ln.x + ln.w;
-      const covered = gap > 0 && gap < ln.size * 2.2 && lines.some(o => o !== ln && o !== prev && Math.abs(o.size - ln.size) < ln.size * 0.12
+      const covered = gap > 0 && gap < ln.size * 2.2 && !acrossGutter(gs, prev.x + prev.w, ln.x) && lines.some(o => o !== ln && o !== prev && Math.abs(o.size - ln.size) < ln.size * 0.12
         && Math.abs(o.y - ln.y) < ln.size * 3.5 && Math.abs(o.y - ln.y) > ln.h * 0.4 && o.x <= x0 + ln.size && o.x + o.w >= x1 - ln.size);
       if (covered) {
         out[out.length - 1] = {...prev, text: prev.text + ' ' + ln.text, w: x1 - x0, h: Math.max(prev.y + prev.h, ln.y + ln.h) - Math.min(prev.y, ln.y),
@@ -382,8 +382,102 @@ function mergeJustified(lines){
   }
   return out;
 }
-function toBlocks(lines){
-  lines = mergeJustified(lines);
+/* ---------- page layout: columns, big first letters, repeated page clutter ---------- */
+/* The blank strip between two columns of text: few rows of text cross it, and there is text on both sides.
+   Lines are never joined across it (a full-width line, such as a title or abstract, crosses it and is left alone). */
+function gutters(pg){
+  if (pg.gutters && pg.gutters.n === pg.items.length) return pg.gutters.list;
+  const its = pg.items.filter(i => !i.ang && i.str.trim());
+  let list = [];
+  if (its.length >= 40) {
+    const W = Math.ceil(pg.w), rows = new Map();
+    for (const i of its) { const k = Math.round(i.base); if (!rows.has(k)) rows.set(k, []); rows.get(k).push(i); }
+    const cov = new Uint16Array(W + 1);
+    for (const r of rows.values()) { const hit = new Uint8Array(W + 1); for (const i of r) for (let x = Math.max(0, Math.floor(i.x)); x <= Math.min(W, Math.ceil(i.x + i.w)); x++) hit[x] = 1; for (let x = 0; x <= W; x++) cov[x] += hit[x]; }
+    const top = Math.max(...cov.slice(Math.floor(W * 0.1), Math.ceil(W * 0.9)));
+    let s = -1;
+    for (let x = Math.floor(W * 0.25); x <= Math.ceil(W * 0.75) + 1; x++) {
+      const low = x <= Math.ceil(W * 0.75) && cov[x] <= top * 0.3;
+      if (low && s < 0) s = x;
+      else if (!low && s >= 0) { if (x - s >= 6) list.push({x0: s, x1: x}); s = -1; }
+    }
+    // real text on both sides, and the strip is emptier than a word space anywhere in a column
+    list = list.filter(g => { const L = its.filter(i => i.x + i.w <= g.x0 + 1).length, R = its.filter(i => i.x >= g.x1 - 1).length; return L > its.length * 0.2 && R > its.length * 0.2; });
+    if (list.length > 1) list = [list.sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))[0]];
+  }
+  pg.gutters = {n: pg.items.length, list};
+  return list;
+}
+// is there a column gap between x0 and x1 on this row? (a piece that covers the gap means the row runs across both columns)
+const acrossGutter = (gs, x0, x1, row) => gs.some(g => x0 <= g.x0 + 2 && x1 >= g.x1 - 2 && !(row && row.some(i => i.x < g.x1 - 1 && i.x + i.w > g.x0 + 1)));
+/* A big first letter (a drop cap) set beside the first lines of a paragraph joins the word it starts: "T" + "his article" = "This article" */
+function joinDropCaps(items){
+  const sizes = items.filter(i => i.str.trim().length > 3).map(i => i.size).sort((a, b) => a - b), body = sizes[sizes.length >> 1] || 10;
+  const caps = items.filter(i => !i.ang && /^\p{Lu}$/u.test(i.str.trim()) && i.size >= body * 1.8);
+  if (!caps.length) return items;
+  let out = items.slice();
+  for (const c of caps) {
+    const right = c.x + c.w;
+    const t = out.filter(i => i !== c && !i.ang && i.size < c.size * 0.7 && i.x >= right - 2 && i.x - right < body * 1.5 && i.y >= c.y - body * 0.6 && i.y < c.y + body * 0.9)
+      .sort((a, b) => a.y - b.y || a.x - b.x)[0];
+    if (!t) continue;
+    out = out.filter(i => i !== c);
+    out[out.indexOf(t)] = {...t, str: c.str.trim() + t.str.replace(/^\s+/, ''), x: c.x, w: t.x + t.w - c.x, ox: c.x};
+  }
+  return out;
+}
+/* Text that comes back at the same place on many pages (journal name, running title, page numbers, a "Downloaded from…"
+   line in the margin) is page clutter: screen readers skip it. Worked out once per document from every page's text. */
+function pageClutter(){
+  const doc = state.doc; if (state.clutter && state.clutter.doc === doc) return state.clutter.keys;
+  const seen = new Map(), N = state.pages.length;
+  const key = s => s.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+  state.pages.forEach((pg, pi) => { for (const i of pg.items) { if (!i.str.trim()) continue;
+    const edge = i.ang || i.y < pg.h * 0.1 || i.y + i.h > pg.h * 0.9 || i.x + i.w < pg.w * 0.1 || i.x > pg.w * 0.9;
+    if (!edge) continue; const k = key(i.str); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(pi); } });
+  const keys = new Set(); for (const [k, ps] of seen) if (ps.size >= Math.max(3, N * 0.3)) keys.add(k);
+  state.clutter = {doc, keys, key};
+  return keys;
+}
+function isClutter(pg, r){
+  if (!/^(p|h1|h2|h3)$/.test(r.kind) || N_PAGES() < 3) return false;
+  const keys = pageClutter(), key = state.clutter.key;
+  const its = pg.items.filter(i => i.str.trim() && inside(center(i), r));
+  return its.length > 0 && its.every(i => keys.has(key(i.str)) || /^\d{1,4}$/.test(i.str.trim()));
+}
+const N_PAGES = () => state.pages.length;
+/* Headings by look across the whole document: a bigger or capitalised style outranks a bold or italic one of the same size.
+   The title stays Heading 1; the first style below it is Heading 2, the next Heading 3. */
+function rankHeadings(pages){
+  const hs = []; pages.forEach(pg => pg.regions.forEach(r => { if ((r.kind === 'h2' || r.kind === 'h3') && r.hs) hs.push(r); }));
+  // a document that already has bigger Heading 2 text keeps the levels its sizes give
+  if (!hs.length || hs.some(r => r.kind === 'h2')) return;
+  const sig = r => `${Math.round(r.hs.size * 2) / 2}|${r.hs.caps ? 1 : 0}|${r.hs.bold ? 1 : 0}`;
+  const styles = [...new Set(hs.map(sig))].map(s => { const [size, caps, bold] = s.split('|').map(Number); return {s, size, caps, bold}; })
+    .sort((a, b) => b.size - a.size || b.caps - a.caps || b.bold - a.bold);
+  const level = new Map(styles.map((st, i) => [st.s, i === 0 ? 'h2' : 'h3']));
+  for (const r of hs) r.kind = level.get(sig(r));
+}
+/* A paragraph cut by the end of a column or page carries on in the next paragraph block: it ends mid-sentence and the
+   next one starts with a small letter. The Word export joins them back into one paragraph. Notes, pictures, tables and
+   skipped clutter in between do not stop it; a heading, list or formula does. */
+function markCarryOn(pages){
+  let last = null;
+  for (const pg of state.pages) { if (!pages.includes(pg)) { last = null; continue; }
+    for (const r of pg.regions) {
+      if (r.skip || r.kind === 'notes' || r.kind === 'img' || r.kind === 'table' || r.kind === 'field') continue;
+      if (r.kind !== 'p') { last = null; continue; }
+      // a paragraph in smaller print (a footnote or author note at the foot of a column) sits beside the text, like a note
+      if (last && r.hs && r.hs.size < Math.min(state.body, last.hs ? last.hs.size : state.body) * 0.88) continue;
+      const t = (r.text || '').trim();
+      if (last && /^[a-z(]/.test(t) && !/[.!?:]["”’)\]]?$|\[\^[^\]]+\]$/.test((last.text || '').trim())) r.carry = true; else delete r.carry;
+      last = r;
+    }
+  }
+}
+
+function toBlocks(lines, gs = []){
+  lines = mergeJustified(lines, gs);
   lines.sort((a, b) => a.y - b.y || a.x - b.x);
   const blocks = [];
   for (const ln of lines) {
@@ -628,9 +722,15 @@ function classify(lines, box, pg){
     return r;
   }
   if (lines.length <= 3 && looksMath(text)) { r.kind = 'math'; r.note = 'Looks like a formula. Open Edit formula to check it.'; return r; }
+  const letters = text.replace(/[^\p{L}]/gu, ''), caps = letters.length >= 4 && letters === letters.toUpperCase();
+  const short = lines.length <= 2 && text.length < 110 && !/[.:;,]$/.test(text);
+  // "FIGURE 2. Timing of…", "TABLE 1. …" are captions, and names with a university are an author line: not headings
+  const notHead = /^(fig(ure)?|table|chart|exhibit|plate)\.?\s*[\dIVX]+[.:]?/i.test(text) || /\b(University|Universit[àéä]|Institute|College|Department|School of|Laboratory)\b/.test(text);
+  r.hs = {size, caps, bold};
   if (size >= body * 1.6) r.kind = 'h1';
+  else if (notHead) return r;
   else if (size >= body * 1.25) r.kind = 'h2';
-  else if (size >= body * 1.1 || (bold && lines.length <= 2 && text.length < 110 && !/[.:;,]$/.test(text))) r.kind = 'h3';
+  else if (size >= body * 1.1 || ((bold || caps) && short)) r.kind = 'h3';
   return r;
 }
 
@@ -640,7 +740,8 @@ function detect(pg){
   const mz = (pg.mathZones || []).map(z => ({x: z.x - 2, y: z.y - 2, w: z.w + 4, h: z.h + 4, pts: z.pts || []}));
   const inZone = (it, z) => inside(center(it), z) || z.pts.some(p => Math.abs(p[0] - it.ox) < 0.6 && Math.abs(p[1] - it.oy) < 0.6);
   for (const z of mz) regions.push({id: uid++, x: z.x, y: z.y, w: z.w, h: z.h, kind: 'math', zone: [z.x, z.y, z.w, z.h, z.pts], text: orderedText(pg.items.filter(it => inZone(it, z))), alt: '', deco: false, skip: false, note: 'A formula. Open Edit formula to check it.'});
-  let lines = mergeJustified(toLines(mz.length ? pg.items.filter(it => !mz.some(z => inZone(it, z))) : pg.items));
+  const gs = gutters(pg);
+  let lines = mergeJustified(toLines(joinDropCaps(mz.length ? pg.items.filter(it => !mz.some(z => inZone(it, z))) : pg.items), gs), gs);
   const addTable = (box, note) => { const reg = {id: uid++, ...box, kind: 'table', text: '', alt: '', deco: false, skip: false, note}; makeTable(pg, reg); regions.push(reg); };
   for (const f of ruledTables(pg)) {
     const box = {x: f.x - 2, y: f.y - 2, w: f.w + 4, h: f.h + 4};
@@ -651,8 +752,9 @@ function detect(pg){
     lines = lines.filter(l => !t.lines.includes(l));
     addTable({x: t.x - 3, y: t.y - 3, w: t.w + 6, h: t.h + 6}, 'Guessed to be a table from text lined up in columns. Open the table editor to check it.');
   }
-  for (const b of toBlocks(lines)) {
+  for (const b of toBlocks(lines, gs)) {
     const c = classify(b.lines, b, pg), prev = regions[regions.length - 1];
+    if (!c.skip && isClutter(pg, {kind: c.kind, x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4})) { c.skip = true; c.note = 'Comes back at the same place on many pages (a running header, footer or margin line), so it is left out.'; }
     if (c.kind === 'notes' && prev && prev.kind === 'notes') { // one notes block per run of notes
       Object.assign(prev, union(prev, {x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4})); prev.text += '\n' + c.text; continue; }
     regions.push({id: uid++, x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4, alt: '', deco: false, ...c});
@@ -1163,6 +1265,7 @@ function renderDetail(){
       <div class="lprev" id="dList">${r.cont && prevList(r) ? contMarkers(r, ensureList(r).items, r.levels, r.start).map((m, i) => `<div style="padding-inline-start:${r.items[i].lvl * 24 + (r.items[i].cont ? 24 : 0)}px">${esc(m)} ${esc(r.items[i].t)}</div>`).join('') : listHTML(ensureList(r))}</div>`
     : `<div><label for="dText">Text</label><textarea id="dText" rows="7">${esc(r.text)}</textarea>
       <p class="hint">${r.kind === 'poem' ? 'One line per line. A blank line starts a new stanza.' : r.kind === 'notes' ? 'One note per line, starting with its number, like "12. Author, title…".' : (r.kind === 'p' ? 'A blank line starts a new paragraph.' : '') + (/\[\^/.test(r.text) ? ' [^3] is a link to note 3.' : '') + (/\]\(#r\d+\)/.test(r.text) ? ' [words](#r12) is a cross-reference link.' : '') + (/\]\((https?:|mailto:)/.test(r.text) ? ' [words](https://…) is a web link.' : '')}</p>
+      ${r.kind === 'p' ? `<label class="chk"><input type="checkbox" id="dCarry"${r.carry ? ' checked' : ''}> Carries on the paragraph before it (cut by a column or page end): Word joins them</label>` : ''}
       <div class="row"><button type="button" id="dAddMath" class="sm" title="Turn the selected words into math, or add math at the cursor">∑ Insert math</button></div>
       ${IMATHKINDS.test(r.kind) ? imathPanel(r) : ''}
       <div class="row"><button type="button" id="dAddLink" class="sm"><svg class="ic"><use href="#i-link"/></svg>Add link</button></div>
@@ -1195,6 +1298,7 @@ function renderDetail(){
         if ($('#dNoteSum')) { const n = notesOf(r); $('#dNoteSum').textContent = n.length ? `${n.length} note${n.length > 1 ? 's' : ''}: ${noteRange(n)}` : 'No notes found yet.'; } };
       if ($('#dLinkNotes')) $('#dLinkNotes').onclick = openRefs;
       if ($('#dAddMath')) $('#dAddMath').onclick = () => insertInlineMath(r);
+      if ($('#dCarry')) $('#dCarry').onchange = e => { commit(e.target.checked ? 'Joined a paragraph to the one before' : 'Started a new paragraph'); if (e.target.checked) r.carry = true; else delete r.carry; render(); $('#dCarry')?.focus(); };
       wireIMath(r);
       wireWebLinks(r); }
   }
@@ -2164,6 +2268,7 @@ function autoTag(pages){
     pg.regions.push(...flds); placeFields(pg, flds); addPdfFields(state.pages.indexOf(pg)); } });
   // a list whose first lines have no number carries on an item from the page before
   pages.forEach(pg => pg.regions.forEach(r => { if ((r.kind === 'ul' || r.kind === 'ol') && looksContinued(r)) r.cont = true; }));
+  { const pdfPages = pages.filter(pg => !pg.slide && !pg.docx); if (pdfPages.length) { rankHeadings(pdfPages); markCarryOn(pdfPages); } }
   state.sel = null; state.ordering = null; state.mode = 'select'; render();
   say((pages.length > 1 ? 'All pages tagged.' : 'Page tagged.') + (had ? ' Blocks you had before were replaced. Undo brings them back.' : ''));
 }
@@ -3060,6 +3165,13 @@ async function buildDocx(say, only = null){
     if (at < text.length || !out.length) out.push(new D.TextRun({text: text.slice(at), ...base}));
     return out;
   };
+  // a paragraph cut by a column or page end (marked "carries on") is joined back into the paragraph it continues
+  const carried = new Set(), carryText = new Map();
+  { let head = null; const join = (a, b) => { a = a.replace(/\s+$/, ''); b = b.replace(/^\s+/, ''); return /[A-Za-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : a + ' ' + b; };
+    state.pages.forEach((pg, i) => { if (only && !only.has(i)) { head = null; return; }
+      for (const r of pg.regions) { if (r.skip || r.kind === 'field') continue;
+        if (r.kind === 'p' && r.carry && head) { carried.add(r); carryText.set(head, join(carryText.get(head) ?? head.text, r.text || '')); continue; }
+        if (r.kind === 'p') { if (!(head && r.hs && r.hs.size < state.body * 0.88)) head = r; } else if (!/^(notes|img|table)$/.test(r.kind)) head = null; } }); } // small print (a footnote) beside the text does not take over
   for (let i = 0; i < state.pages.length; i++) {
     if (only && !only.has(i)) continue;
     say(`Building page ${i + 1} of ${state.pages.length}…`);
@@ -3075,7 +3187,7 @@ async function buildDocx(say, only = null){
       pendingBm = xTargets.has(r.id) ? 'Go_r' + r.id : null;
       { const bl = r.lang || lang; blockRtl = isRtl(bl); blockRun = r.lang ? {language: {value: r.lang, ...(isRtl(r.lang) ? {bidirectional: r.lang} : {})}, ...(isRtl(r.lang) ? {rightToLeft: true} : {})} : isRtl(lang) ? {rightToLeft: true} : {}; }
       if (H[r.kind]) para({heading: H[r.kind], children: rich(r.text.replace(/\s*\n\s*/g, ' ').trim(), pos)});
-      else if (r.kind === 'p') r.text.split(/\n\s*\n|\n/).map(s => s.trim()).filter(Boolean).forEach(t => para({children: rich(t, pos)}));
+      else if (r.kind === 'p') { if (carried.has(r)) continue; (carryText.get(r) ?? r.text).split(/\n\s*\n|\n/).map(s => s.trim()).filter(Boolean).forEach(t => para({children: rich(t, pos)})); }
       else if (r.kind === 'math') { const lx = r.latex || (M2O && guessUnchecked ? await guessMath(pg, r).catch(() => '') : '');
         if (lx && M2O) para({children: [omml(lx, true)]}); else if ((r.text || '').trim()) para({children: rich(r.text.replace(/\s+/g, ' ').trim(), pos)}); }
       else if (r.kind === 'poem') { // one paragraph per stanza: a line break after each line, tabs for indents (tab stops where the poem's indents are)
