@@ -80,7 +80,7 @@ async function loadBuffer(buf, name, fromPics = false){
     if (/\.ppt$/i.test(name) && !isZip) throw new Error('old ppt');
     if (/\.doc$/i.test(name) && !isZip) throw new Error('old doc');
     const isDocx = isZip && (/\.docx$/i.test(name) || !!(await DOCX.readZip(buf.slice(0))).file('word/document.xml'));
-    const doc = isDocx ? await DOCX.open(buf.slice(0), setLoad) : isZip ? await PPTX.open(buf, setLoad) : await P.getDocument({data: new Uint8Array(buf)}).promise;
+    const doc = isDocx ? await DOCX.open(buf.slice(0), setLoad) : isZip ? await PPTX.open(buf, setLoad) : await P.getDocument({data: new Uint8Array(buf), fontExtraProperties: true}).promise;
     wvImgs.forEach(u => URL.revokeObjectURL(u)); wvImgs.clear();
     state.doc = doc; state.name = name; state.pages = []; state.cur = 0; state.sel = null; state.ordering = null; state.slides = !!doc.pptx; state.docx = !!doc.docx;
     hist.undo = []; hist.redo = []; pn.segs = []; pn.first = 1; pn.broken = false;
@@ -136,14 +136,18 @@ async function parsePage(n){
     try { const f = page.commonObjs.get(fn); b = !!(f && (f.bold || f.black || /bold|black|heavy|semibold|demi/i.test(f.name||''))); } catch {}
     return bold[fn] = b;
   };
+  // math fonts: symbols with no text mapping get their real character from the font's glyph names (′, ≠, ∗ …)
+  const fonts = {}, fontOf = fn => fn in fonts ? fonts[fn] : (fonts[fn] = (() => { try { return page.commonObjs.get(fn); } catch { return null; } })());
   const items = [];
   for (const it of tc.items) {
+    if (it.str && window.MathRead) it.str = MathRead.fixText(it.str, fontOf(it.fontName));
     if (!it.str || !it.str.trim()) continue;
     const t = P.Util.transform(vp.transform, it.transform);
     const size = Math.hypot(t[2], t[3]) || it.height || 10;
     const w = it.width * vp.scale;
     const dl = Math.hypot(t[0], t[1]) || 1, dx = t[0] / dl, dy = t[1] / dl, ang = Math.atan2(dy, dx);
     const item = {str: it.str, x: t[4], base: t[5], y: t[5] - size*0.88, w, h: size*1.12, size, bold: isBold(it.fontName), ang, ox: t[4], oy: t[5], fn: it.fontName};
+    { const f = fontOf(it.fontName); if (window.MathRead && MathRead.isMathFont(f?.name)) item.mf = true; if (f && (f.italic || /Ital|Oblique|-It\b/i.test(f.name || ''))) item.it = true; }
     if (it.dir === 'rtl') item.rtl = true;
     if (Math.abs(ang) > 0.03) { // angled text: its box is the bounds of the turned rectangle
       const ux = t[2] / size, uy = t[3] / size, cs = [];
@@ -262,20 +266,48 @@ const inside = (pt, b) => pt[0] >= b.x && pt[0] <= b.x+b.w && pt[1] >= b.y && pt
 /* ---------- text into lines and blocks ---------- */
 /* superscript note numbers (raised, smaller) belong to the line below them, not to a line of their own */
 const SUPRE = /^\s*[\d,\-–*†‡§.;:]+\s*$/; // a raised full stop can come with the number
+/* math scripts: a small piece raised or lowered right after a letter in a formula (τᵢ, x², U′, τ*) is written with Unicode
+   script characters, so the text keeps it and the Word export can turn it into a real equation */
+const SCRIPTRE = /^[\p{L}\d′″‴*∗+\-−=()]{1,6}$/u;
+const SUPCH = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','−':'⁻','=':'⁼','(':'⁽',')':'⁾',
+  a:'ᵃ',b:'ᵇ',c:'ᶜ',d:'ᵈ',e:'ᵉ',f:'ᶠ',g:'ᵍ',h:'ʰ',i:'ⁱ',j:'ʲ',k:'ᵏ',l:'ˡ',m:'ᵐ',n:'ⁿ',o:'ᵒ',p:'ᵖ',r:'ʳ',s:'ˢ',t:'ᵗ',u:'ᵘ',v:'ᵛ',w:'ʷ',x:'ˣ',y:'ʸ',z:'ᶻ',
+  A:'ᴬ',B:'ᴮ',D:'ᴰ',E:'ᴱ',G:'ᴳ',H:'ᴴ',I:'ᴵ',J:'ᴶ',K:'ᴷ',L:'ᴸ',M:'ᴹ',N:'ᴺ',O:'ᴼ',P:'ᴾ',R:'ᴿ',T:'ᵀ',U:'ᵁ',V:'ⱽ',W:'ᵂ',α:'ᵅ',β:'ᵝ',γ:'ᵞ',δ:'ᵟ',ε:'ᵋ',θ:'ᶿ',φ:'ᵠ',χ:'ᵡ',
+  '′':'′','″':'″','‴':'‴','*':'∗','∗':'∗'};
+const SUBCH = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','−':'₋','=':'₌','(':'₍',')':'₎',
+  a:'ₐ',e:'ₑ',h:'ₕ',i:'ᵢ',j:'ⱼ',k:'ₖ',l:'ₗ',m:'ₘ',n:'ₙ',o:'ₒ',p:'ₚ',r:'ᵣ',s:'ₛ',t:'ₜ',u:'ᵤ',v:'ᵥ',x:'ₓ',β:'ᵦ',γ:'ᵧ',ρ:'ᵨ',φ:'ᵩ',χ:'ᵪ'};
+// back from a script character to what it stands for (a prime stays a prime)
+const SUPBACK = {}, SUBBACK = {};
+for (const [k, v] of Object.entries(SUPCH)) if (!/[′″‴∗]/.test(v) && !(v in SUPBACK)) SUPBACK[v] = k;
+for (const [k, v] of Object.entries(SUBCH)) if (!(v in SUBBACK)) SUBBACK[v] = k;
+const SUPCLS = Object.keys(SUPBACK).join(''), SUBCLS = Object.keys(SUBBACK).join('');
+const scriptOf = (str, map) => { let o = ''; for (const c of str) { if (map[c] == null) return null; o += map[c]; } return o; };
+// is this piece the end of a formula a script can hang on? (a letter, Greek letter, closing bracket or prime, in a math or italic font)
+// a short name in capitals (MVP) only takes letters, or a power stacked over a subscript (MVP⁰ᵢ), so a note number after an italic word stays a note
+const mathHost = (h, s, items) => { const end = h.str.trimEnd(), last = [...end].pop() || '';
+  if (!/[\p{L})′″∗]/u.test(last) || /^[.;:,]/.test(s.str.trim())) return false;
+  if (h.mf || s.mf || h.it && /(^|[^\p{L}])\p{L}$|[)′″]$/u.test(end)) return true;
+  if (!h.it || !/(^|[^\p{L}])[A-Z]{2,4}$/.test(end)) return false;
+  return !/\d/.test(s.str) || items.some(o => o !== s && o.size < h.size * 0.85 && Math.abs(o.x - s.x) < s.size * 0.6 && Math.abs(o.base - s.base) > s.size * 0.5); };
 function markSups(items){
-  const small = items.filter(s => SUPRE.test(s.str) && !s.ang);
+  const small = items.filter(s => !s.ang && (SUPRE.test(s.str) || SCRIPTRE.test(s.str.trim())));
   if (!small.length) return items;
   const out = items.slice();
   for (const s of small) {
-    let best = null, bd = 1e9;
+    let best = null, bd = 1e9, low = null, ld = 1e9;
     for (const h of items) {
       if (h === s || h.size < s.size * 1.15 || !/\S/.test(h.str)) continue;
-      const lift = h.base - s.base; if (lift < h.size * 0.15 || lift > h.size * 0.75) continue;
-      const after = s.x - (h.x + h.w), before = h.x - (s.x + s.w);
-      const d = after >= -h.size * 0.3 && after <= h.size * 1.2 ? Math.abs(after) : before >= -1 && before <= h.size * 1.5 ? Math.abs(before) + 0.5 : null;
-      if (d !== null && d < bd) { bd = d; best = h; }
+      const after = s.x - (h.x + h.w), before = h.x - (s.x + s.w), lift = h.base - s.base;
+      if (lift >= h.size * 0.15 && lift <= h.size * 0.75) {
+        const d = after >= -h.size * 0.3 && after <= h.size * 1.2 ? Math.abs(after) : before >= -1 && before <= h.size * 1.5 ? Math.abs(before) + 0.5 : null;
+        if (d !== null && d < bd) { bd = d; best = h; }
+      } else if (-lift >= h.size * 0.06 && -lift <= h.size * 0.5 && after >= -h.size * 0.5 && after <= h.size * 0.35 && Math.abs(after) < ld) { ld = Math.abs(after); low = h; }
     }
-    if (best) out[out.indexOf(s)] = {...s, base: best.base, sup: true, hostSize: best.size, host: best, before: !(s.x >= best.x + best.w - best.size * 0.3)};
+    const t = s.str.trim(), k = out.indexOf(s);
+    // a power, prime or star on a formula: a script character (x², U′, τ∗), not a note number
+    if (best && best.x < s.x && mathHost(best, s, items)) { const sc = scriptOf(t, SUPCH); if (sc) { out[k] = {...s, base: best.base, msc: sc, hostSize: best.size, host: best}; continue; } }
+    if (best && SUPRE.test(s.str)) { out[k] = {...s, base: best.base, sup: true, hostSize: best.size, host: best, before: !(s.x >= best.x + best.w - best.size * 0.3)}; continue; }
+    // a subscript: lowered and smaller, right after a letter of a formula (τᵢ, x₁)
+    if (low && mathHost(low, s, items)) { const sc = scriptOf(t, SUBCH); if (sc) out[k] = {...s, base: low.base, msc: sc, hostSize: low.size, host: low}; }
   }
   return out;
 }
@@ -288,7 +320,7 @@ function toLines(items){
   const rows = [];
   for (const it of sorted) {
     const r = rows[rows.length-1];
-    if (r && Math.abs(it.base - r.base) < Math.max(2, Math.min(it.size, r.size) * 0.45)) r.items.push(it);
+    if (r && Math.abs(it.base - r.base) < Math.max(2, Math.min(it.hostSize || it.size, r.size) * 0.45)) r.items.push(it); // a raised or lowered script goes by the size of what it hangs on
     else rows.push({base: it.base, size: it.size, items: [it]});
   }
   const lines = [];
@@ -311,10 +343,11 @@ function toLines(items){
         const gap = rtl ? prev.x - (it.x + it.w) : it.x - (prev.x + prev.w);
         if ((gap > it.size * 0.12 && !(it.ocr && it.ocr.cjk)) || (it.ocr && prev.ocr && it.ocr.ln === prev.ocr.ln && !it.ocr.cjk)) { if (!/\s$/.test(text) && !/^\s/.test(it.str)) text += ' '; }
       }
+      if (it.msc) { text = text.replace(/\s+$/, '') + it.msc; prev = it; continue; }
       if (it.sup) { text = text.replace(/\s+$/, ''); const m = it.str.trim().match(/^([.;:,]*)(.*?)([.;:,]*)$/); text += m[1] + (/[\d*†‡§]/.test(m[2]) ? supTokens(m[2]) : m[2]) + m[3]; prev = it; continue; }
       text += it.str; prev = it;
     }
-    const main = l.items.some(i => !i.sup) ? l.items.filter(i => !i.sup) : l.items; // raised note numbers do not count towards the line's size
+    const main = l.items.some(i => !i.sup && !i.msc) ? l.items.filter(i => !i.sup && !i.msc) : l.items; // raised note numbers do not count towards the line's size
     const sizes = main.map(i => i.size), chars = main.reduce((s, i) => s + i.str.length, 0);
     const size = main.reduce((s, i) => s + i.size * i.str.length, 0) / Math.max(1, chars);
     const x = Math.min(...l.items.map(i => i.x)), y = Math.min(...main.map(i => i.y));
@@ -2405,7 +2438,7 @@ $('#side').addEventListener('input', wvSoon);
 ['#wvTags', '#wvOut'].forEach(id => $(id).onchange = wordView);
 try { if (localStorage.getItem('pdf2word:wvAll') === '1') $('#wvOne').checked = false; } catch {}
 $('#wvOne').onchange = () => { try { localStorage.setItem('pdf2word:wvAll', $('#wvOne').checked ? '0' : '1'); } catch {} wvLastPage = null; wordView(); if ($('#wvOne').checked) $('#stage').scrollTop = 0; };
-['#noteMode', '#pageBreaks', '#pnOn', '#spkNotes', '#docLang', '#autoLinks'].forEach(id => $(id)?.addEventListener('change', wvSoon));
+['#noteMode', '#pageBreaks', '#pnOn', '#spkNotes', '#docLang', '#autoLinks', '#mathGuess'].forEach(id => $(id)?.addEventListener('change', wvSoon));
 $('#wvSettings').onclick = () => $('#exportBtn').click();
 $('#exportDlg').addEventListener('close', wvSoon);
 const wvSty = {h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', p: 'Normal', poem: 'Poem', math: 'Equation', ul: 'List', ol: 'List', notes: 'Note Text', table: 'Table', img: 'Picture'};
@@ -2971,8 +3004,10 @@ async function buildDocx(say, only = null){
   const children = []; const lastRef = {}, lastLvl = {}; let listNo = 0, imgNo = 0, tblNo = 0, pageBreakNext = false;
   const H = {h1: D.HeadingLevel.HEADING_1, h2: D.HeadingLevel.HEADING_2, h3: D.HeadingLevel.HEADING_3};
   // Word equations: MathML from the formula, turned into Word's own equation format
+  // a formula nobody opened in Edit formula still goes to Word as a real equation, from the first guess (Export setting)
+  const guessUnchecked = $('#mathGuess') ? $('#mathGuess').checked : true;
   let M2O = null; if (hasMath()) { try { await loadMath(); M2O = (await loadOmml()).mml2omml; } catch (e) { console.error(e); } }
-  const omml = (latex, display) => { try { let x = M2O(mathML(latex, display)).replace(/(<m:t(?:\s[^>]*)?>)([^]*?)(<\/m:t>)/g, (m, a, t, b) => a + t.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + b); if (display) x = '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + x + '</m:oMathPara>'; return D.ImportedXmlComponent.fromXmlString(x).root[0]; } catch (e) { console.error(e); return new D.TextRun(latex); } };
+  const omml = (latex, display) => { latex = xmlSafe(latex); try { let x = M2O(mathML(latex, display)).replace(/(<m:t(?:\s[^>]*)?>)([^]*?)(<\/m:t>)/g, (m, a, t, b) => a + t.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + b); if (display) x = '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + x + '</m:oMathPara>'; return D.ImportedXmlComponent.fromXmlString(x).root[0]; } catch (e) { console.error(e); return new D.TextRun(latex); } };
   let blockRun = {}, blockRtl = isRtl($('#docLang').value); // a block in its own language: its runs say so (and right-to-left ones read that way)
   let pendingBm = null, xbm = 5000; // a place that something links to gets a bookmark on its first paragraph
   const para = opts => {
@@ -2988,14 +3023,14 @@ async function buildDocx(say, only = null){
   const liveIds = new Set(); state.pages.forEach(pg => pg.regions.forEach(r => { if (!r.skip) liveIds.add(r.id); }));
   const TOK = new RegExp(XLINK.source + '|' + REFTOK.source + '|' + ELINK.source + '|(' + URLRE.source + ')', 'g'), autoLinks = $('#autoLinks').checked;
   const rich = (text, pos, base = {}) => { // math written as \( … \) inside the text becomes a small Word equation
-    text = String(text || ''); if (!M2O || !INMATH.test(text)) return richT(text, pos, base);
+    text = xmlSafe(text); if (!M2O || !INMATH.test(text)) return richT(text, pos, base);
     const out = []; let at = 0;
     for (const m of text.matchAll(/\\\((.+?)\\\)/g)) { if (m.index > at) out.push(...richT(text.slice(at, m.index), pos, base)); out.push(omml(m[1], false)); at = m.index + m[0].length; }
     if (at < text.length) out.push(...richT(text.slice(at), pos, base)); return out;
   };
   const richT = (text, pos, base = {}) => {
     base = {...blockRun, ...base};
-    const out = []; let at = 0; text = String(text || '');
+    const out = []; let at = 0; text = xmlSafe(text);
     for (const m of text.matchAll(TOK)) {
       if (m.index > at) out.push(new D.TextRun({text: text.slice(at, m.index), ...base}));
       at = m.index + m[0].length;
@@ -3036,7 +3071,8 @@ async function buildDocx(say, only = null){
       { const bl = r.lang || lang; blockRtl = isRtl(bl); blockRun = r.lang ? {language: {value: r.lang, ...(isRtl(r.lang) ? {bidirectional: r.lang} : {})}, ...(isRtl(r.lang) ? {rightToLeft: true} : {})} : isRtl(lang) ? {rightToLeft: true} : {}; }
       if (H[r.kind]) para({heading: H[r.kind], children: rich(r.text.replace(/\s*\n\s*/g, ' ').trim(), pos)});
       else if (r.kind === 'p') r.text.split(/\n\s*\n|\n/).map(s => s.trim()).filter(Boolean).forEach(t => para({children: rich(t, pos)}));
-      else if (r.kind === 'math') { if (r.latex && M2O) para({children: [omml(r.latex, true)]}); else if ((r.text || '').trim()) para({children: rich(r.text.replace(/\s+/g, ' ').trim(), pos)}); }
+      else if (r.kind === 'math') { const lx = r.latex || (M2O && guessUnchecked ? await guessMath(pg, r).catch(() => '') : '');
+        if (lx && M2O) para({children: [omml(lx, true)]}); else if ((r.text || '').trim()) para({children: rich(r.text.replace(/\s+/g, ' ').trim(), pos)}); }
       else if (r.kind === 'poem') { // one paragraph per stanza: a line break after each line, tabs for indents (tab stops where the poem's indents are)
         const sts = parsePoem(r.text), deep = Math.max(0, ...sts.flat().map(l => l.lvl));
         const tabStops = Array.from({length: deep}, (_, k) => ({type: D.TabStopType.LEFT, position: Math.round(poemIndent(r, k + 1) * 20)}));
@@ -3769,6 +3805,8 @@ function loadMath(){
 const loadOmml = () => ommlLib || (ommlLib = import(new URL('lib/math/mml2omml.esm.js', document.baseURI).href));
 const hasMath = () => state.pages.some(pg => pg.regions.some(r => !r.skip && (r.kind === 'math' || textsOf(r).some(t => INMATH.test(t)))));
 const INMATH = /\\\((.+?)\\\)/;
+// characters a Word file cannot hold (control characters from PDF math fonts): a damaged .docx otherwise
+const xmlSafe = t => String(t ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 const mathML = (latex, display) => `<math xmlns="http://www.w3.org/1998/Math/MathML"${display ? ' display="block"' : ''}>${MathLive.convertLatexToMathMl(latex)}</math>`;
 // what a screen reader should hear: MathLive's spoken form, without its pause marks; a letter stays lower case unless the formula has it in capitals only
 function mathSpeech(latex){
@@ -3793,7 +3831,7 @@ const mathAlt = r => (r.alt && r.ownWords ? r.alt : r.say || '').trim();
 const GREEK = 'alpha α beta β gamma γ delta δ epsilon ε zeta ζ eta η theta θ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi φ chi χ psi ψ omega ω Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Phi Φ Psi Ψ Omega Ω varphi ϕ vartheta ϑ varepsilon ϵ'.split(' ');
 const TEXMAP = {'≤': '\\le ', '≥': '\\ge ', '≠': '\\ne ', '±': '\\pm ', '∓': '\\mp ', '×': '\\times ', '÷': '\\div ', '·': '\\cdot ', '⋅': '\\cdot ', '∞': '\\infty ', '∑': '\\sum ', '∏': '\\prod ',
   '∫': '\\int ', '∮': '\\oint ', '∂': '\\partial ', '∇': '\\nabla ', '√': '\\sqrt ', '→': '\\to ', '←': '\\leftarrow ', '⇒': '\\Rightarrow ', '⇔': '\\Leftrightarrow ', '∈': '\\in ', '∉': '\\notin ',
-  '⊂': '\\subset ', '⊆': '\\subseteq ', '∪': '\\cup ', '∩': '\\cap ', '≈': '\\approx ', '≡': '\\equiv ', '∝': '\\propto ', '°': '^\\circ ', '−': '-', '–': '-', '′': "'", '″': "''", '…': '\\ldots ',
+  '⊂': '\\subset ', '⊆': '\\subseteq ', '∪': '\\cup ', '∩': '\\cap ', '≈': '\\approx ', '≡': '\\equiv ', '∝': '\\propto ', '°': '^\\circ ', '−': '-', '–': '-', '′': "'", '″': "''", '∗': '^{*}', '∼': '\\sim ', '≁': '\\nsim ', '…': '\\ldots ',
   '∀': '\\forall ', '∃': '\\exists ', '∅': '\\emptyset ', '∠': '\\angle ', '⊥': '\\perp ', '∥': '\\parallel ', '∧': '\\land ', '∨': '\\lor ', '¬': '\\neg ', 'ℝ': '\\mathbb{R}', 'ℕ': '\\mathbb{N}', 'ℤ': '\\mathbb{Z}', 'ℚ': '\\mathbb{Q}', 'ℂ': '\\mathbb{C}'};
 for (let i = 0; i < GREEK.length; i += 2) TEXMAP[GREEK[i + 1]] = '\\' + GREEK[i] + ' ';
 const texOf = s => [...s].map(c => TEXMAP[c] || (/[{}#%&_$^\\]/.test(c) ? '\\' + c : c)).join('');
@@ -3931,17 +3969,16 @@ function mergeMath(pg){
 /* ---------- math inside sentences: found in paragraph and list text, written as \( … \) ----------
    A run of variables, numbers and math signs becomes inline math when it has a real math sign with something on both sides,
    a power (a raised number right after a letter), or is a Greek letter on its own. Raised numbers after ordinary words stay note numbers. */
-const MREL = /^[=<>≤≥≠≈≡∝→⇒⇔∈∉⊂⊆]$/, MSTRONG = /^[=<>≤≥≠≈≡∝→⇒⇔∈∉⊂⊆±∓×÷·⋅∑∏∫√∞∂∇+−]$/, MWEAK = /^[-\/^′*!|]$/;
+const MREL = /^[=<>≤≥≠≈≡∝→⇒⇔∈∉⊂⊆∼≁]$/, MSTRONG = /^[=<>≤≥≠≈≡∝→⇒⇔∈∉⊂⊆∼≁±∓×÷·⋅∑∏∫√∞∂∇+−]$/, MWEAK = /^[-\/^′″*∗!|]$/;
 const MSTOP = new Set('a an as at be by do go he if in is it me my no of on or so to up us we am ok vs id tv uk eu un st nd rd th'.split(' '));
-const USUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', USUB = '₀₁₂₃₄₅₆₇₈₉';
 function mathTokens(text, greek){
-  const re = /\\\(.+?\\\)|\[[^\]]*\]\([^)]*\)|\[\^[^\]]+\]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[₀₁₂₃₄₅₆₇₈₉]+|\d+(?:\.\d+)?[a-zA-Z]{0,3}(?![\p{L}\d])|\d+(?:\.\d+)?|[α-ωΑ-Ωϕϑϵ]|\p{L}+|\s+|./gsu;
+  const re = mathTokens.re ||= new RegExp(String.raw`\\\(.+?\\\)|\[[^\]]*\]\([^)]*\)|\[\^[^\]]+\]|[${SUPCLS}]+|[${SUBCLS}]+|\d+(?:\.\d+)?[a-zA-Z]{0,3}(?![\p{L}\d])|\d+(?:\.\d+)?|[α-ωΑ-Ωϕϑϵ]|(?:(?![${SUPCLS}${SUBCLS}])\p{L})+|\s+|.`, 'gsu'); re.lastIndex = 0;
   const out = []; let m;
   while ((m = re.exec(text))) { const s = m[0]; let k;
     if (/^\\\(|^\[[^\^]/.test(s) && s.length > 2) k = 'skip';
-    else if (/^\[\^(\d+)\]$/.test(s) || /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(s)) k = 'sup';
+    else if (/^\[\^(\d+)\]$/.test(s) || [...s].every(c => c in SUPBACK)) k = 'sup';
     else if (/^\[\^/.test(s)) k = 'skip';
-    else if (/^[₀₁₂₃₄₅₆₇₈₉]+$/.test(s)) k = 'sub';
+    else if ([...s].every(c => c in SUBBACK)) k = 'sub';
     else if (/^\s+$/.test(s)) k = 'sp';
     else if (/^\d+(\.\d+)?$/.test(s)) k = 'num';
     else if (/^\d/.test(s)) k = /^\d+(st|nd|rd|th|s|am|pm)$/i.test(s) ? 'word' : 'nv';
@@ -3950,6 +3987,7 @@ function mathTokens(text, greek){
       else if (/^[a-zA-Z]$/.test(s)) k = 'var';
       else if (MATHFN.test(s) && s.length > 1) k = 'fn';
       else if (/^[a-zA-Z]{2}$/.test(s) && !MSTOP.has(s.toLowerCase()) || /^[b-df-hj-np-tv-z]{3}$/.test(s)) k = 'wv';
+      else if (/^[A-Z]{2,4}$/.test(s) && text[re.lastIndex] && (text[re.lastIndex] in SUPBACK || text[re.lastIndex] in SUBBACK)) k = 'wv';
       else k = 'word';
     } else if (MSTRONG.test(s)) k = 'op';
     else if (MWEAK.test(s)) k = 'wop';
@@ -3963,7 +4001,7 @@ function mathSpan(toks){ // is this run of tokens math? trims the ends and says 
   let a = 0, b = toks.length;
   const bad = t => t.k === 'sp' || t.k === 'wop' || (t.k === 'op' && !/^[−±∓√∑∏∫∂∇]$/.test(t.s)) || (t.k === 'par' && /[)\]}]/.test(t.s));
   while (a < b && bad(toks[a])) a++;
-  const badEnd = t => t.k === 'sp' || t.k === 'wop' && t.s !== '!' && t.s !== '′' || (t.k === 'op' && t.s !== '∞') || (t.k === 'par' && /[([{]/.test(t.s));
+  const badEnd = t => t.k === 'sp' || t.k === 'wop' && !/^[!′″∗]$/.test(t.s) || (t.k === 'op' && t.s !== '∞') || (t.k === 'par' && /[([{]/.test(t.s));
   while (b > a && badEnd(toks[b - 1])) b--;
   // "a", "A" or "I" before a number is a word ("a 3 × 4 grid")
   if (b - a > 2 && toks[a].k === 'var' && /^[aAI]$/.test(toks[a].s) && toks[a + 1].k === 'sp' && !/op|wop|sup/.test(toks[a + 2].k)) { a += 2; }
@@ -3974,7 +4012,7 @@ function mathSpan(toks){ // is this run of tokens math? trims the ends and says 
   let d = 0; for (const t of S) { if (/^[([{]$/.test(t.s)) d++; else if (/^[)\]}]$/.test(t.s)) d--; if (d < 0) return null; } if (d) return null;
   const nonSp = S.filter(t => t.k !== 'sp'), opnd = nonSp.filter(t => MOPND.has(t.k) && t.k !== 'par');
   const letters = opnd.some(t => /var|nv|greek|fn|wv/.test(t.k));
-  const power = S.some((t, i) => (t.k === 'sup' || t.k === 'sub') && i > 0 && /var|greek|wv|nv/.test(S[i - 1].k) || t.k === 'sup' && i > 0 && S[i - 1].s === ')');
+  const power = S.some((t, i) => (t.k === 'sup' || t.k === 'sub') && i > 0 && /var|greek|wv|nv|sup|sub|wop/.test(S[i - 1].k) || t.k === 'sup' && i > 0 && S[i - 1].s === ')');
   const ops = nonSp.filter(t => t.k === 'op');
   const both = ops.some(o => { const i = nonSp.indexOf(o); return i > 0 && i < nonSp.length - 1 || /^[−±√∑∏∫∂∇∞]$/.test(o.s) && nonSp.length > 1; });
   const ok = (both && opnd.length >= 2 && (letters || ops.some(o => MREL.test(o.s) || /^[×÷±∓]$/.test(o.s))))
@@ -3988,7 +4026,7 @@ function mathTex(S){
   let out = '';
   for (const t of S) {
     if (t.k === 'sp') { out += ' '; continue; }
-    if (t.k === 'sup' || t.k === 'sub') { const n = t.s.startsWith('[^') ? t.s.slice(2, -1) : [...t.s].map(c => (t.k === 'sup' ? USUP : USUB).indexOf(c)).join(''), mark = t.k === 'sup' ? '^' : '_';
+    if (t.k === 'sup' || t.k === 'sub') { const n = t.s.startsWith('[^') ? t.s.slice(2, -1) : texOf([...t.s].map(c => (t.k === 'sup' ? SUPBACK : SUBBACK)[c]).join('')), mark = t.k === 'sup' ? '^' : '_';
       out = out.replace(/\s+$/, '') + `${mark}{${n}}`; continue; }
     out += t.k === 'fn' ? '\\' + t.s + ' ' : texOf(t.s);
   }
@@ -4003,7 +4041,7 @@ function findInlineMath(text, greek = true){
     out += run.slice(0, sp.a).map(t => t.s).join('') + `\\(${latex}\\)` + run.slice(sp.b).map(t => t.s).join('');
     found.push({raw, latex}); run = []; };
   for (const t of toks) {
-    const mathy = MOPND.has(t.k) || t.k === 'op' || t.k === 'wop' || t.k === 'sp' || (t.k === 'sup' || t.k === 'sub') && run.length && /var|greek|wv|nv|num/.test(run[run.length - 1].k) || t.k === 'sup' && run.length && run[run.length - 1].s === ')';
+    const mathy = MOPND.has(t.k) || t.k === 'op' || t.k === 'wop' || t.k === 'sp' || (t.k === 'sup' || t.k === 'sub') && run.length && /var|greek|wv|nv|num|sup|sub|wop/.test(run[run.length - 1].k) || t.k === 'sup' && run.length && run[run.length - 1].s === ')';
     if (mathy) run.push(t); else { flush(); out += t.s; }
   }
   flush();

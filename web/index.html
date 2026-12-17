@@ -1513,7 +1513,8 @@ aside details.fold:not([open])>summary{margin-bottom:0}
     <li>Double-click a Math block to open the <b>formula editor</b>: a visual math box, the PDF picture, the LaTeX code and <b>Screen readers say</b>, which shows the words that will be read out.</li>
     <li>Math inside a sentence is found too. Select a paragraph and use <b>Find math in this text</b> in the side panel. Each find has <b>Edit</b> and <b>Not math</b>.</li>
     <li>To add math by hand, use <b>Insert math</b> in the side panel.</li>
-    <li>In Word, formulas become real Word equations. In a tagged PDF they become Formula tags with spoken alt text.</li>
+    <li>In Word, formulas become real Word equations. In a tagged PDF they become Formula tags with spoken alt text. A formula not checked yet goes to Word from its first guess, unless that Export setting is off.</li>
+    <li>Powers, subscripts, primes and stars on letters in a sentence are kept from the PDF (τᵢ, x², U′, τ∗), so Word gets them as equations. Symbols that math fonts draw with no text (≠, ε, ∈, ′) are read from the font itself.</li>
     <li>Check each guess against the PDF picture before saving. Formulas on scanned pages must be typed in the editor.</li>
     <li>Tagged PDF export also adds missing character mappings to fonts (common in LaTeX papers), so every symbol can be read out.</li>
   </ul>
@@ -1950,6 +1951,7 @@ aside details.fold:not([open])>summary{margin-bottom:0}
       <select id="noteMode"><option value="links">Keep the notes where they are, with links both ways</option><option value="footnotes">Make them real Word footnotes (at the bottom of each page)</option><option value="plain">Plain raised numbers, no links</option></select></div>
     <label class="chk wordOnly"><input type="checkbox" id="pageBreaks"> <span id="pageBreaksTxt">Start each PDF page on a new Word page</span></label>
     <label class="chk wordOnly"><input type="checkbox" id="autoLinks" checked> Turn web addresses (https://… and www.…) into working links</label>
+    <label class="chk wordOnly"><input type="checkbox" id="mathGuess" checked> Formulas not checked yet go to Word as equations from the first guess</label>
     <label class="chk wordOnly" id="spkRow" hidden><input type="checkbox" id="spkNotes"> Add each slide's speaker notes after the slide, under a "Speaker notes" label</label>
     <fieldset class="wordOnly">
       <legend>Page number lines</legend>
