@@ -356,6 +356,7 @@ function toLines(items, gs = []){
     const x = Math.min(...l.items.map(i => i.x)), y = Math.min(...main.map(i => i.y));
     const bottom = Math.max(...main.map(i => i.y + i.h));
     if (window.MathRead) text = MathRead.fixNot(text);
+    text = fixAccents(text);
     return {text: text.replace(/\s+/g, ' ').trim(), x, y, w: l.right - x, h: bottom - y, size, maxSize: Math.max(...sizes),
       bold: main.filter(i => i.bold).reduce((s, i) => s + i.str.length, 0) > chars * 0.6};
   }).filter(l => l.text);
@@ -461,6 +462,19 @@ function rankHeadings(pages){
 /* A paragraph cut by the end of a column or page carries on in the next paragraph block: it ends mid-sentence and the
    next one starts with a small letter. The Word export joins them back into one paragraph. Notes, pictures, tables and
    skipped clutter in between do not stop it; a heading, list or formula does. */
+function joinNoteCarry(pages){
+  let notes = null;
+  for (const pg of state.pages) { if (!pages.includes(pg)) { notes = null; continue; }
+    for (const r of pg.regions) {
+      if (r.skip) continue;
+      if (r.kind === 'notes') { notes = r; continue; }
+      const t = (r.text || '').trim();
+      if (notes && r.kind === 'p' && r.hs && r.hs.size < state.body * 0.88 && /^[a-z(]/.test(t) && !/[.!?]["”’)\]]?$/.test(notes.text.trim())) {
+        const base = notes.text.replace(/\s+$/, ''); notes.text = /[A-Za-z]-$/.test(base) && /^[a-z]/.test(t) ? base.slice(0, -1) + t : base + ' ' + t;
+        r.skip = true; r.note = 'The rest of a note from the column or page before: joined to that note in the notes block.'; continue; }
+    }
+  }
+}
 function markCarryOn(pages){
   let last = null;
   for (const pg of state.pages) { if (!pages.includes(pg)) { last = null; continue; }
@@ -481,10 +495,11 @@ function toBlocks(lines, gs = []){
   lines.sort((a, b) => a.y - b.y || a.x - b.x);
   const blocks = [];
   for (const ln of lines) {
-    const startsItem = BULLET.test(ln.text) || NUMBER.test(ln.text);
+    const startsItem = BULLET.test(ln.text) || NUMBER.test(ln.text), noteStart = /^\[\^[^\]]+\]/.test(ln.text);
     let home = null;
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i], last = b.lines[b.lines.length-1];
+      if (noteStart && !/^\[\^[^\]]+\]/.test(b.lines[0].text)) continue;
       const gap = ln.y - (last.y + last.h);
       const hOverlap = Math.min(ln.x + ln.w, b.x + b.w) - Math.max(ln.x, b.x);
       const sameSize = Math.abs(ln.size - last.size) < last.size * 0.12;
@@ -2268,7 +2283,7 @@ function autoTag(pages){
     pg.regions.push(...flds); placeFields(pg, flds); addPdfFields(state.pages.indexOf(pg)); } });
   // a list whose first lines have no number carries on an item from the page before
   pages.forEach(pg => pg.regions.forEach(r => { if ((r.kind === 'ul' || r.kind === 'ol') && looksContinued(r)) r.cont = true; }));
-  { const pdfPages = pages.filter(pg => !pg.slide && !pg.docx); if (pdfPages.length) { rankHeadings(pdfPages); markCarryOn(pdfPages); } }
+  { const pdfPages = pages.filter(pg => !pg.slide && !pg.docx); if (pdfPages.length) { rankHeadings(pdfPages); joinNoteCarry(pdfPages); markCarryOn(pdfPages); } }
   state.sel = null; state.ordering = null; state.mode = 'select'; render();
   say((pages.length > 1 ? 'All pages tagged.' : 'Page tagged.') + (had ? ' Blocks you had before were replaced. Undo brings them back.' : ''));
 }
@@ -3140,7 +3155,7 @@ async function buildDocx(say, only = null){
   };
   const richT = (text, pos, base = {}) => {
     base = {...blockRun, ...base};
-    const out = []; let at = 0; text = xmlSafe(text);
+    const out = []; let at = 0; text = fixAccents(xmlSafe(text));
     for (const m of text.matchAll(TOK)) {
       if (m.index > at) out.push(new D.TextRun({text: text.slice(at, m.index), ...base}));
       at = m.index + m[0].length;
@@ -3929,6 +3944,9 @@ const OMFN = /^(max|min|lim|sup|inf|log|ln|exp|sin|cos|tan|cot|sec|csc|sinh|cosh
 const fixOmml = x => x.replace(/(<\/?[a-zA-Z:]+(?:\s[^>]*)?\/?>)([^<]+)(?=<)/g, (m, tag, txt) => /^<(m|w):t[\s>]/.test(tag) || !txt.trim() ? m
     : tag + '<m:r><m:t xml:space="preserve">' + txt.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/>/g, '&gt;') + '</m:t></m:r>')
   .replace(/<m:r>(<m:t(?:\s[^>]*)?>)([A-Za-z]{2,7})<\/m:t>/g, (m, t, w) => OMFN.test(w) ? `<m:r><m:rPr><m:sty m:val="p"/></m:rPr>${t}${w}</m:t>` : m);
+/* TeX-made PDFs set accents as separate marks before the letter ("Sol´e", "Bogot ´a", "transferˆencias"): put them back on the letter */
+const ACC = {'´': '\u0301', '`': '\u0300', 'ˆ': '\u0302', '˜': '\u0303', '¨': '\u0308', '¸': '\u0327', 'ˇ': '\u030C', '˘': '\u0306', '˙': '\u0307', '¯': '\u0304', '˚': '\u030A', '˝': '\u030B'};
+const fixAccents = t => /[´`ˆ˜¨¸ˇ˘˙¯˚˝]/.test(t) ? t.replace(/(\p{L})?\s?([´`ˆ˜¨¸ˇ˘˙¯˚˝])\s?([A-Za-zı])/gu, (m, a, acc, l) => (a || '') + ((l === 'ı' ? 'i' : l) + ACC[acc]).normalize('NFC')) : t;
 const xmlSafe = t => String(t ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 const mathML = (latex, display) => `<math xmlns="http://www.w3.org/1998/Math/MathML"${display ? ' display="block"' : ''}>${MathLive.convertLatexToMathMl(latex)}</math>`;
 // what a screen reader should hear: MathLive's spoken form, without its pause marks; a letter stays lower case unless the formula has it in capitals only
