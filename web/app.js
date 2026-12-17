@@ -289,7 +289,7 @@ const mathHost = (h, s, items) => { const end = h.str.trimEnd(), last = [...end]
   if (!h.it || !/(^|[^\p{L}])[A-Z]{2,4}$/.test(end)) return false;
   return !/\d/.test(s.str) || items.some(o => o !== s && o.size < h.size * 0.85 && Math.abs(o.x - s.x) < s.size * 0.6 && Math.abs(o.base - s.base) > s.size * 0.5); };
 function markSups(items){
-  const small = items.filter(s => !s.ang && (SUPRE.test(s.str) || SCRIPTRE.test(s.str.trim())));
+  const small = items.filter(s => !s.ang && (SUPRE.test(s.str) || s.str.trim().length <= 8));
   if (!small.length) return items;
   const out = items.slice();
   for (const s of small) {
@@ -307,7 +307,10 @@ function markSups(items){
     if (best && best.x < s.x && mathHost(best, s, items)) { const sc = scriptOf(t, SUPCH); if (sc) { out[k] = {...s, base: best.base, msc: sc, hostSize: best.size, host: best}; continue; } }
     if (best && SUPRE.test(s.str)) { out[k] = {...s, base: best.base, sup: true, hostSize: best.size, host: best, before: !(s.x >= best.x + best.w - best.size * 0.3)}; continue; }
     // a subscript: lowered and smaller, right after a letter of a formula (τᵢ, x₁)
-    if (low && mathHost(low, s, items)) { const sc = scriptOf(t, SUBCH); if (sc) out[k] = {...s, base: low.base, msc: sc, hostSize: low.size, host: low}; }
+    if (low && mathHost(low, s, items)) { const sc = scriptOf(t, SUBCH); if (sc) { out[k] = {...s, base: low.base, msc: sc, hostSize: low.size, host: low}; continue; } }
+    // a limit or other small piece set under the end of a word in a sentence (lim with MVP↓0 under it) stays on that word's line
+    if (!SUPRE.test(s.str)) { const under = items.find(h => h !== s && h.size >= s.size * 1.2 && /\S/.test(h.str) && s.base - h.base > h.size * 0.15 && s.base - h.base < h.size * 0.9 && s.x >= h.x + h.w - h.size * 1.5 && s.x <= h.x + h.w + h.size * 0.3);
+      if (under) out[k] = {...s, base: under.base, hostSize: under.size, host: under}; }
   }
   return out;
 }
@@ -352,6 +355,7 @@ function toLines(items){
     const size = main.reduce((s, i) => s + i.size * i.str.length, 0) / Math.max(1, chars);
     const x = Math.min(...l.items.map(i => i.x)), y = Math.min(...main.map(i => i.y));
     const bottom = Math.max(...main.map(i => i.y + i.h));
+    if (window.MathRead) text = MathRead.fixNot(text);
     return {text: text.replace(/\s+/g, ' ').trim(), x, y, w: l.right - x, h: bottom - y, size, maxSize: Math.max(...sizes),
       bold: main.filter(i => i.bold).reduce((s, i) => s + i.str.length, 0) > chars * 0.6};
   }).filter(l => l.text);
@@ -838,8 +842,8 @@ function findTables(lines, pg){
       const segs = run.flatMap(r => r.segs), cols = columnsOf(segs);
       const avgW = segs.reduce((s, l) => s + l.w, 0) / segs.length;
       // a wide column of long lines is running text next to a sidebar, not a table
-      const prose = cols.some(c => { const in_ = segs.filter(l => l.x < c.x1 && l.x + l.w > c.x0); const w = in_.reduce((t, l) => t + l.w, 0) / Math.max(1, in_.length), n = in_.reduce((t, l) => t + l.text.length, 0) / Math.max(1, in_.length);
-        return in_.length >= 3 && w > pg.w * 0.38 && n > 45; });
+      const prose = cols.some(c => { const in_ = segs.filter(l => l.x < c.x1 && l.x + l.w > c.x0 && l.text.length >= 15); /* short scraps (pieces of a formula) do not count */ const w = in_.reduce((t, l) => t + l.w, 0) / Math.max(1, in_.length), n = in_.reduce((t, l) => t + l.text.length, 0) / Math.max(1, in_.length);
+        return in_.length >= 3 && w > pg.w * 0.34 && n > 45; });
       if (!prose && (cols.length >= 3 || (cols.length === 2 && avgW < pg.w * 0.3))) {
         const box = segs.reduce((b, l) => union(b, l), {x: segs[0].x, y: segs[0].y, w: segs[0].w, h: segs[0].h});
         out.push({...box, lines: segs});
