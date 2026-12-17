@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.23 (2026-12-17)
+
+- Math blocks: no results tables or chart axes as formulas, page columns kept apart, continued lines and equation numbers below a formula kept with it; fewer false page-wide tables.
+
 ## 1.0.22 (2026-12-17)
 
 - Word equations: limits under and over sums, products and unions in display formulas, as in print.

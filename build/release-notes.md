@@ -1,5 +1,8 @@
-## DocuA11y 1.0.22
+## DocuA11y 1.0.23
 
-**Sums look like print in Word**
+**Smarter math blocks**
 
-- In formulas on their own line, the limits of a sum (and of a product or union) now sit under and over the sign, as in the PDF, instead of beside it.
+- Tables of results and chart axes are no longer tagged as formulas.
+- Formulas in two-column pages are no longer joined with math from the other column.
+- A formula that carries on to a second line stays one Math block, and an equation number set just below a formula is kept with it.
+- A page with two columns of text is no longer mistaken for one big table.
