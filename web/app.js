@@ -3007,7 +3007,8 @@ async function buildDocx(say, only = null){
   // a formula nobody opened in Edit formula still goes to Word as a real equation, from the first guess (Export setting)
   const guessUnchecked = $('#mathGuess') ? $('#mathGuess').checked : true;
   let M2O = null; if (hasMath()) { try { await loadMath(); M2O = (await loadOmml()).mml2omml; } catch (e) { console.error(e); } }
-  const omml = (latex, display) => { latex = xmlSafe(latex); try { let x = fixOmml(M2O(mathML(latex, display))).replace(/(<m:t(?:\s[^>]*)?>)([^]*?)(<\/m:t>)/g, (m, a, t, b) => a + t.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + b); if (display) x = '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + x + '</m:oMathPara>'; return D.ImportedXmlComponent.fromXmlString(x).root[0]; } catch (e) { console.error(e); return new D.TextRun(latex); } };
+  const omml = (latex, display) => { latex = xmlSafe(latex); try { let x = fixOmml(M2O(mathML(latex, display))).replace(/(<m:t(?:\s[^>]*)?>)([^]*?)(<\/m:t>)/g, (m, a, t, b) => a + t.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + b); if (display) x = x.replace(/<m:naryPr>[^]*?<\/m:naryPr>/g, pr => /m:chr m:val="[∑∏∐⋃⋂⨁⨂⨀⋁⋀]"/.test(pr) ? pr.replace('<m:limLoc m:val="subSup"/>', '<m:limLoc m:val="undOvr"/>') : pr); // a sum on its own line has its limits under and over it, as in print
+    if (display) x = '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + x + '</m:oMathPara>'; return D.ImportedXmlComponent.fromXmlString(x).root[0]; } catch (e) { console.error(e); return new D.TextRun(latex); } };
   let blockRun = {}, blockRtl = isRtl($('#docLang').value); // a block in its own language: its runs say so (and right-to-left ones read that way)
   let pendingBm = null, xbm = 5000; // a place that something links to gets a bookmark on its first paragraph
   const para = opts => {
