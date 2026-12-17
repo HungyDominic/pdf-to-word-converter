@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.22 (2026-12-17)
+
+- Word equations: limits under and over sums, products and unions in display formulas, as in print.
+
 ## 1.0.21 (2026-12-17)
 
 - Word equations: a sum followed by more than one piece (∑ R · Pr[…]) no longer shows an empty box; max, min, lim and log are upright.

@@ -1,6 +1,5 @@
-## DocuA11y 1.0.21
+## DocuA11y 1.0.22
 
-**Fix for formulas with sums**
+**Sums look like print in Word**
 
-- In Word, a sum followed by more than one piece (such as ∑ R · Pr[…]) no longer shows an empty box. The missing part is kept.
-- Function names such as max, min, lim and log are now upright in Word equations, as in print.
+- In formulas on their own line, the limits of a sum (and of a product or union) now sit under and over the sign, as in the PDF, instead of beside it.
