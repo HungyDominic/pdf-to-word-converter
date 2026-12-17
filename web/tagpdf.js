@@ -337,7 +337,7 @@ async function build(bytes, opts){
     const comp = await deflate(nd), d = new Map(x.dict); d.delete('StructParent'); d.delete('StructParents'); d.delete('DecodeParms'); d.set('Filter', N('FlateDecode'));
     put(ref.n, d, comp);
   };
-  const fk = new Map();
+  const fk = new Map(), tuDone = new Set();
   const formKind = async (ref, x) => { const n = ref instanceof Ref ? ref.n : -1; if (fk.has(n)) return fk.get(n);
     let k = 'form'; try { const t = dec.decode(await pdf.decode(x)); k = /(^|[\s\]>)])(Tj|TJ|'|")(?=[\s(<\[]|$)/.test(t) ? 'form' : /(^|\s)(Do|BI)(\s|$)/.test(t) ? 'image' : 'path'; } catch {}
     fk.set(n, k); return k; };
@@ -353,6 +353,29 @@ async function build(bytes, opts){
       const fd = await pdf.get(fdRef);
       // CIDSet and CharSet are optional lists of the glyphs in a font, and often wrong; PDF/UA fails a wrong one, so they are taken out
       if (fd instanceof Map && fdRef instanceof Ref && (fd.has('CIDSet') || fd.has('CharSet')) && !out.has(fdRef.n)) { const nd = new Map(fd); nd.delete('CIDSet'); nd.delete('CharSet'); put(fdRef.n, nd); }
+      // a simple font with no ToUnicode (common in LaTeX papers): add one from the characters the reader saw, so the text can be read out
+      const base0 = f.get('BaseFont')?.s || '';
+      if (opts.toUnicode && fr instanceof Ref && st !== 'Type0' && opts.toUnicode[base0] && !tuDone.has(fr.n)) {
+        tuDone.add(fr.n); const m = {...opts.toUnicode[base0]};
+        // a ToUnicode that is already there wins, unless it is missing a code or gives a private-use character
+        const old = f.has('ToUnicode') ? await pdf.get(f.get('ToUnicode')) : null; let gaps = !old;
+        if (old instanceof Stream) { try { const t = dec.decode(await pdf.decode(old)), have = {};
+          const hexU = h => { let o = ''; for (let i = 0; i + 4 <= h.length; i += 4) o += String.fromCharCode(parseInt(h.substr(i, 4), 16)); return o; };
+          for (const sec of t.matchAll(/beginbfchar([^]*?)endbfchar/g)) for (const x of sec[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) have[parseInt(x[1], 16)] = hexU(x[2]);
+          for (const sec of t.matchAll(/beginbfrange([^]*?)endbfrange/g)) for (const x of sec[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) { const a0 = parseInt(x[1], 16), a1 = parseInt(x[2], 16), d0 = parseInt(x[3], 16); for (let c = a0; c <= a1 && c - a0 < 256; c++) have[c] = String.fromCharCode(d0 + c - a0); }
+          for (const c of Object.keys(m)) if (have[c] == null || /^[\uE000-\uF8FF]+$/.test(have[c])) gaps = true;
+          for (const [c, u] of Object.entries(have)) if (m[c] == null || !/^[\uE000-\uF8FF]+$/.test(u)) m[c] = u;
+        } catch { gaps = false; } }
+        const codes = Object.keys(m).map(Number).filter(c => c >= 0 && c < 256).sort((a, b) => a - b);
+        if (codes.length && gaps) {
+          const hx = c => c.toString(16).toUpperCase().padStart(2, '0'), u16 = t => [...t].map(ch => { const cp = ch.codePointAt(0); if (cp < 0x10000) return cp.toString(16).toUpperCase().padStart(4, '0'); const v = cp - 0x10000; return ((0xD800 + (v >> 10)).toString(16) + (0xDC00 + (v & 1023)).toString(16)).toUpperCase(); }).join('');
+          let cm = '/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n';
+          for (let i = 0; i < codes.length; i += 100) { const part = codes.slice(i, i + 100); cm += `${part.length} beginbfchar\n` + part.map(c => `<${hx(c)}> <${u16(m[c])}>`).join('\n') + '\nendbfchar\n'; }
+          cm += 'endcmap\nCMapName currentdict /CIDInit defineresource pop\nend\nend\n';
+          const tr = alloc(); put(tr.n, D('Filter', N('FlateDecode')), await deflate(enc.encode(cm)));
+          const nf = out.has(fr.n) ? new Map(out.get(fr.n).val) : new Map(f); nf.set('ToUnicode', tr); put(fr.n, nf); stats.toUnicode = (stats.toUnicode || 0) + 1;
+        }
+      }
       const missing = st !== 'Type3' && !(fd && (fd.get('FontFile') || fd.get('FontFile2') || fd.get('FontFile3')));
       const info = {two: st === 'Type0', missing: missing ? (f.get('BaseFont')?.s || k).replace(/^[A-Z]{6}\+/, '') : null, scale: 0.001};
       if (missing && !missingInfo.has(info.missing)) missingInfo.set(info.missing, {fr, f, fd, fdRef, st});

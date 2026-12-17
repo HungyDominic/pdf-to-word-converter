@@ -153,7 +153,10 @@ async function parsePage(n){
     }
     items.push(item);
   }
-  return {n, w: vp.width, h: vp.height, items, images: findImages(ops, vp), rules: findRules(ops, vp), regions: [], fields: await readFields(page, vp)};
+  // display formulas, found from the fonts and layout of the glyphs (mathread.js)
+  let mathZones = [];
+  try { if (window.MathRead) { const md = await MathRead.pageData(page, ops); mathZones = MathRead.zones(md); if (mathCache.doc !== state.doc) { mathCache.clear(); mathCache.doc = state.doc; } mathCache.set(n, Promise.resolve(md)); } } catch (e) { console.warn('math zones', e); }
+  return {n, w: vp.width, h: vp.height, items, images: findImages(ops, vp), rules: findRules(ops, vp), regions: [], fields: await readFields(page, vp), mathZones};
 }
 
 /* Ruling lines (table borders and cell dividers) drawn as vector paths. */
@@ -596,7 +599,11 @@ function classify(lines, box, pg){
 
 function detect(pg){
   const regions = [];
-  let lines = mergeJustified(toLines(pg.items));
+  // display formulas first, so their pieces are not read as paragraphs or tables
+  const mz = (pg.mathZones || []).map(z => ({x: z.x - 2, y: z.y - 2, w: z.w + 4, h: z.h + 4, pts: z.pts || []}));
+  const inZone = (it, z) => inside(center(it), z) || z.pts.some(p => Math.abs(p[0] - it.ox) < 0.6 && Math.abs(p[1] - it.oy) < 0.6);
+  for (const z of mz) regions.push({id: uid++, x: z.x, y: z.y, w: z.w, h: z.h, kind: 'math', zone: [z.x, z.y, z.w, z.h, z.pts], text: orderedText(pg.items.filter(it => inZone(it, z))), alt: '', deco: false, skip: false, note: 'A formula. Open Edit formula to check it.'});
+  let lines = mergeJustified(toLines(mz.length ? pg.items.filter(it => !mz.some(z => inZone(it, z))) : pg.items));
   const addTable = (box, note) => { const reg = {id: uid++, ...box, kind: 'table', text: '', alt: '', deco: false, skip: false, note}; makeTable(pg, reg); regions.push(reg); };
   for (const f of ruledTables(pg)) {
     const box = {x: f.x - 2, y: f.y - 2, w: f.w + 4, h: f.h + 4};
@@ -3304,7 +3311,10 @@ async function buildTaggedPdf(say, only = null){
   lastLangCheck.forEach(([t0, r], k) => { if (!r.lang || r.lang === lang) return; const t1 = k + 1 < lastLangCheck.length ? lastLangCheck[k + 1][0] : tree.length; for (let t = t0; t < t1; t++) tree[t].lang = r.lang; });
   say('Writing the tagged PDF…');
   const usedFonts = [];
-  const res = await TagPDF.build(new Uint8Array(bytes), {pages, tree, lang, title, outlines: $('#pdfMarks').checked ? outlines : [], only, forms,
+  // text mappings for fonts that have none, from what the reader saw on each page
+  const toUnicode = {};
+  for (let i = 0; i < state.pages.length; i++) { const d = await mathData(i).catch(() => null); if (d && d.umap) for (const [f, m] of Object.entries(d.umap)) Object.assign(toUnicode[f] ||= {}, m); }
+  const res = await TagPDF.build(new Uint8Array(bytes), {pages, tree, lang, title, toUnicode, outlines: $('#pdfMarks').checked ? outlines : [], only, forms,
     getFont: $('#pdfFonts').checked ? async (name, o) => { const f = await findFont(name, o.flags); if (f) usedFonts.push(name + ' (from ' + f.from.split(/[\\/]/).pop() + ')'); return f ? f.bytes : null; } : null,
     tagOf: key => tagOfKey.get(key) || 'P'});
   res.fontsUsed = usedFonts;
@@ -3359,7 +3369,7 @@ function ttfInfo(u8){ // names, style and licence of a TrueType font; null when 
     restricted: (fsType & 0x000f) === 2, label: (names[4] || fam + ' ' + sub).trim()};
 }
 const fontPool = []; // fonts found or added: {info, bytes, from}
-if (/[?&]debug/.test(location.search)) { window.__fontPool = fontPool; window.__ttfInfo = ttfInfo; } // for testing only
+if (/[?&]debug/.test(location.search)) { window.__fontPool = fontPool; window.__ttfInfo = ttfInfo; window.__guess = (pg, r) => guessLatex(pg, r); } // for testing only
 const fontDirsRead = new Set(), fontFileSeen = new Set();
 function poolMatch(w){
   const ok = fontPool.filter(f => !f.info.restricted);
@@ -3762,6 +3772,15 @@ const INMATH = /\\\((.+?)\\\)/;
 const mathML = (latex, display) => `<math xmlns="http://www.w3.org/1998/Math/MathML"${display ? ' display="block"' : ''}>${MathLive.convertLatexToMathMl(latex)}</math>`;
 // what a screen reader should hear: MathLive's spoken form, without its pause marks; a letter stays lower case unless the formula has it in capitals only
 function mathSpeech(latex){
+  // several lines are read one after another; an equation number is said at the end
+  let tag = ''; latex = String(latex).replace(/\\q?quad\s*\(([^()]{1,8})\)\s*$/, (m, t) => { tag = t; return ''; }).trim();
+  const env = latex.match(/^\\begin\{(gathered|aligned|gather\*?|align\*?|split|multline\*?)\}([^]*)\\end\{\1\}(.*)$/);
+  if (env) { const rows = env[2].split(/\\\\/).map(x => x.replace(/&/g, ' ').trim()).filter(Boolean); if (env[3].trim()) rows[rows.length - 1] += ' ' + env[3];
+    return rows.map(r => mathSpeech1(r)).filter(Boolean).join('; then ') + (tag ? `. Equation ${tag}` : ''); }
+  const t = mathSpeech1(latex); return t + (tag && t ? `. Equation ${tag}` : '');
+}
+function mathSpeech1(latex){
+  latex = latex.replace(/\\left\.|\\right\./g, '');
   try {
     return MathLive.convertLatexToSpeakableText(latex).replace(/<[^>]+>/g, ' ')
       .replace(/'([A-Za-z])'/g, (m, a) => latex.includes(a.toLowerCase()) || !latex.includes(a.toUpperCase()) ? a.toLowerCase() : 'capital ' + a.toUpperCase())
@@ -3801,6 +3820,23 @@ function guessLatex(pg, r){
   rows.sort((a, b) => a.base - b.base);
   return tidyTex(rows.length > 1 ? `\\begin{gathered}${rows.map(w => seq(w.its)).join(' \\\\ ')}\\end{gathered}` : seq(rows[0].its));
 }
+// the real reader: glyphs, ink boxes and bars from the PDF itself (mathread.js); the simple guess above is the fallback
+const mathCache = new Map();
+function mathData(pi){
+  if (!state.doc || state.slides || state.docx || !window.MathRead) return Promise.resolve(null);
+  if (mathCache.doc !== state.doc) { mathCache.clear(); mathCache.doc = state.doc; }
+  const fresh = () => state.doc.getPage(pi + 1).then(p => MathRead.pageData(p)).catch(e => { console.warn('math data', e); return null; });
+  if (!mathCache.has(pi)) mathCache.set(pi, fresh());
+  // made before the page's fonts were drawn: exact ink boxes are possible once they are
+  return mathCache.get(pi).then(d => { if (d && d.rough && pi === state.cur) { const p = fresh(); mathCache.set(pi, p); return p; } return d; });
+}
+async function guessMath(pg, r){
+  try { const d = await mathData(state.pages.indexOf(pg)); if (d) { const z = r.zone, same = z && !r.poly && Math.abs(z[0] - r.x) < 0.5 && Math.abs(z[1] - r.y) < 0.5 && Math.abs(z[2] - r.w) < 0.5 && Math.abs(z[3] - r.h) < 0.5;
+    const {latex, tag} = MathRead.read(d, r.poly ? polyBox(r.poly) : r, same ? z[4] : null); if (latex) return tag ? `${latex}\\qquad (${tag})` : latex; } }
+  catch (e) { console.warn('math read', e); }
+  return guessLatex(pg, r);
+}
+if (/[?&]debug/.test(location.search)) { window.__mathRead = async (pi, box) => MathRead.read(await mathData(pi), box); window.__mathZones = async pi => MathRead.zones(await mathData(pi)); window.__mathGuess = (pi, id) => guessMath(state.pages[pi], state.pages[pi].regions.find(r => r.id === id)); }
 // function names as \sin, and a root sign followed by brackets as \sqrt{…}
 function tidyTex(t){
   t = t.replace(/(^|[^\\a-zA-Z])(sin|cos|tan|cot|sec|csc|log|ln|exp|lim|max|min|det)(?![a-zA-Z])/g, '$1\\$2 ');
@@ -3824,9 +3860,9 @@ const mdlg = $('#mathDlg'); let med = null; // {r, inline, onSave}
 async function openMath(r, opts = {}){
   try { await loadMath(); } catch (e) { say(e.message); return; }
   med = {r, inline: !!opts.inline, onSave: opts.onSave || null};
-  const latex = opts.inline ? (opts.latex || '') : (r.latex ?? guessLatex(cur(), r));
+  const latex = opts.inline ? (opts.latex || '') : (r.latex ?? await guessMath(cur(), r));
   $('#mathT').textContent = opts.inline ? 'Math in the text' : 'Formula';
-  $('#mathFrom').textContent = !opts.inline && r && r.latex == null ? 'First guess, made from the characters in the PDF. Check it against the picture and fix it.' : '';
+  $('#mathFrom').textContent = !opts.inline && r && r.latex == null ? 'First guess from the PDF. Check it against the picture.' : '';
   let mf = $('#mathField');
   if (!mf) { mf = new MathfieldElement(); mf.id = 'mathField'; mf.setAttribute('aria-labelledby', 'mathFieldLbl'); mf.mathVirtualKeyboardPolicy = 'manual'; $('#mathFieldBox').appendChild(mf);
     mf.addEventListener('input', () => { $('#mathTex').value = mf.value; mathSay(); }); }
@@ -3866,6 +3902,7 @@ function mathPanel(r){
 }
 function wireMathPanel(r){
   $('#dEditMath').onclick = () => openMath(r);
+  if (!r.latex) Promise.all([loadMath(), guessMath(cur(), r)]).then(([, g]) => { const el = $('#dMathPrev'); if (el && g && state.sel === r.id) { el.innerHTML = MathLive.convertLatexToMarkup(g); el.title = 'First guess, not checked yet'; } }).catch(() => {});
   if (r.latex) loadMath().then(() => { const el = $('#dMathPrev'); if (el) el.innerHTML = MathLive.convertLatexToMarkup(r.latex); if (!r.say && $('#dMathSay')) { r.say = mathSpeech(r.latex); if (!r.ownWords) r.alt = r.say; $('#dMathSay').textContent = mathAlt(r); } }).catch(() => {});
 }
 // math inside a sentence: \( ... \) in the text; "Insert math" puts one at the cursor, or turns the selected words into one
@@ -3884,8 +3921,8 @@ function mergeMath(pg){
   const small = r => r.kind !== 'img' && r.kind !== 'table' && !r.skip && (r.kind === 'math' || looksMath(r.text) || plainText(r.text || '').replace(/\s/g, '').length <= 4);
   let changed = true;
   while (changed) { changed = false;
-    for (const a of pg.regions) { if (a.kind !== 'math') continue;
-      const b = pg.regions.find(x => x !== a && small(x) && near(a, x)); if (!b) continue;
+    for (const a of pg.regions) { if (a.kind !== 'math' || a.zone) continue;
+      const b = pg.regions.find(x => x !== a && small(x) && near(a, x) && !x.zone); if (!b) continue;
       const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); a.w = Math.max(a.x + a.w, b.x + b.w) - x; a.h = Math.max(a.y + a.h, b.y + b.h) - y; a.x = x; a.y = y;
       a.text = textIn(pg, a); pg.regions = pg.regions.filter(r => r !== b); changed = true; break; }
   }
