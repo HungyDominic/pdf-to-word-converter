@@ -54,6 +54,40 @@ function mathAlnum(ch){
   return {c, st};
 }
 
+/* Math fonts (MathType's MTMI/MTSY/MTEX, Symbol, TeX fonts) often put symbols on low character codes with no text mapping,
+   so the PDF's text comes out as control characters. The font's own glyph names say what each one is. */
+const GLYPHU = {prime:'′',minute:'′',second:'″',negationslash:'\u0338',element:'∈',notelement:'∉',similar:'∼',approxequal:'≈',infinity:'∞',asteriskmath:'∗',asterisk:'*',
+  arrowdown:'↓',arrowup:'↑',arrowright:'→',arrowleft:'←',arrowboth:'↔',arrowdblright:'⇒',arrowdblleft:'⇐',arrowdblboth:'⇔',partialdiff:'∂',gradient:'∇',nabla:'∇',
+  lessequal:'≤',greaterequal:'≥',notequal:'≠',equivalence:'≡',proportional:'∝',plusminus:'±',minusplus:'∓',multiply:'×',divide:'÷',dotmath:'⋅',periodcentered:'·',minus:'−',
+  propersubset:'⊂',propersuperset:'⊃',reflexsubset:'⊆',reflexsuperset:'⊇',union:'∪',intersection:'∩',logicaland:'∧',logicalor:'∨',logicalnot:'¬',emptyset:'∅',universal:'∀',existential:'∃',
+  summation:'∑',summationdisplay:'∑',summationtext:'∑',product:'∏',productdisplay:'∏',integral:'∫',integraldisplay:'∫',integraltext:'∫',contintegral:'∮',radical:'√',radicalbig:'√',radicalBig:'√',radicalbigg:'√',
+  parenleftbig:'(',parenrightbig:')',parenleftBig:'(',parenrightBig:')',parenleftbigg:'(',parenrightbigg:')',parenleftBigg:'(',parenrightBigg:')',
+  bracketleftbig:'[',bracketrightbig:']',bracketleftBig:'[',bracketrightBig:']',bracketleftbigg:'[',bracketrightbigg:']',bracketleftBigg:'[',bracketrightBigg:']',
+  braceleftbig:'{',bracerightbig:'}',braceleftBig:'{',bracerightBig:'}',braceleftbigg:'{',bracerightbigg:'}',braceleftBigg:'{',bracerightBigg:'}',braceleft:'{',braceright:'}',
+  angleleft:'⟨',angleright:'⟩',bar:'|',bardbl:'‖',ellipsis:'…',degree:'°',circlemultiply:'⊗',circleplus:'⊕',dagger:'†',daggerdbl:'‡',lessmuch:'≪',greatermuch:'≫',
+  aleph:'ℵ',weierstrass:'℘',Rfractur:'ℜ',Ifractur:'ℑ',lscript:'ℓ',hatwide:'ˆ',tildewide:'˜',circumflex:'ˆ',tilde:'˜',macron:'¯',dotaccent:'˙',dieresis:'¨',
+  alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ϵ',epsilon1:'ε',zeta:'ζ',eta:'η',theta:'θ',theta1:'ϑ',iota:'ι',kappa:'κ',lambda:'λ',mu:'μ',nu:'ν',xi:'ξ',omicron:'ο',pi:'π',pi1:'ϖ',
+  rho:'ρ',rho1:'ϱ',sigma:'σ',sigma1:'ς',tau:'τ',upsilon:'υ',phi:'ϕ',phi1:'φ',chi:'χ',psi:'ψ',omega:'ω',omega1:'ϖ',
+  Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Xi:'Ξ',Pi:'Π',Sigma:'Σ',Upsilon:'Υ',Upsilon1:'ϒ',Phi:'Φ',Phi1:'Φ',Psi:'Ψ',Omega:'Ω',Gamma1:'Γ',Delta1:'Δ',Theta1:'Θ',Lambda1:'Λ',Xi1:'Ξ',Pi1:'Π',Sigma1:'Σ',Psi1:'Ψ',Omega1:'Ω'};
+const BADCH = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uFFFE\uFFFF]/;
+// a slash on the next symbol: ≠, ∉, ≰ … ("negationslash" is drawn over whatever follows)
+const NOTOF = {'=':'≠','<':'≮','>':'≯','≤':'≰','≥':'≱','∈':'∉','≡':'≢','∼':'≁','≈':'≉','⊂':'⊄','⊃':'⊅','⊆':'⊈','⊇':'⊉','|':'∤','∃':'∄'};
+const glyphName = (f, code) => { const d = f && f.differences; const n = d && d[code]; return typeof n === 'string' ? n.replace(/^\//, '') : null; };
+// one glyph's text: the font's glyph name when pdf.js could only give a control character
+function glyphText(u, code, f){
+  u = String(u ?? ''); if (!BADCH.test(u)) return u;
+  const n = code != null ? glyphName(f, code) : null;
+  if (n) { if (GLYPHU[n] != null) return GLYPHU[n]; const m = n.match(/^uni([0-9A-F]{4})$/i) || n.match(/^u([0-9A-F]{4,6})$/i); if (m) return String.fromCodePoint(parseInt(m[1], 16)); }
+  return u.replace(new RegExp(BADCH.source, 'g'), '');
+}
+// a whole piece of text from one font (pdf.js text content): control characters become their symbols; a slash before "=" becomes "≠"
+function fixText(str, f){
+  str = String(str ?? ''); if (!BADCH.test(str)) return str;
+  let out = ''; for (const c of str) out += BADCH.test(c) ? glyphText(c, c.charCodeAt(0), f) : c;
+  return fixNot(out);
+}
+const fixNot = s => s.replace(/\u0338\s*(.)/g, (m, c) => NOTOF[c] || c + '\u0338').replace(/(.)\s*\u0338/g, (m, c) => NOTOF[c] || m);
+
 /* ---------- glyphs and bars from the page's drawing commands ---------- */
 const mctx = document.createElement('canvas').getContext('2d');
 // pdf.js adds each embedded font to the page under its own name once the page has been drawn
@@ -73,13 +107,16 @@ async function pageData(page, opList){
     for (const g of arr) {
       if (typeof g === 'number') { x -= g / 1000 * ts.size * ts.Th; continue; }
       if (!g) continue;
-      if (g.originalCharCode != null && g.unicode != null && g.originalCharCode < 256) { const m = umap[f.name] ||= {}; let u = String(g.unicode);
-        if (EXTFONT.test(name) && OMX[g.originalCharCode] != null && (/^[\x00-\x7f]$/.test(u) || u.length > 1 || !u)) u = OMX[g.originalCharCode];
+      const gn0 = glyphName(f, g.originalCharCode), gu = gn0 && GLYPHU[gn0] != null ? GLYPHU[gn0] : g.unicode != null ? glyphText(g.unicode, g.originalCharCode, f) : null; // the font's glyph name first: some symbols (∑) come with no text at all
+      if (g.originalCharCode != null && gu != null && g.originalCharCode < 256) { const m = umap[f.name] ||= {}; let u = gu;
+        const gn = glyphName(f, g.originalCharCode);
+        if (gn && GLYPHU[gn] != null) u = GLYPHU[gn];
+        else if (EXTFONT.test(name) && OMX[g.originalCharCode] != null && (/^[\x00-\x7f]$/.test(u) || u.length > 1 || !u)) u = OMX[g.originalCharCode];
         if (u && !(g.originalCharCode in m)) m[g.originalCharCode] = u; }
       const adv = (g.width || 0) * fm[0] * ts.size * ts.Th, o = dev([x, ts.rise], Tm), e = dev([x + adv, ts.rise], Tm), up = dev([x, ts.rise + ts.size], Tm);
       const size = Math.hypot(up[0] - o[0], up[1] - o[1]);
-      if (Math.abs(e[1] - o[1]) < 0.5 && up[1] < o[1] && g.unicode != null && String(g.unicode).trim())
-        glyphs.push({u: String(g.unicode), code: g.originalCharCode, fc: g.fontChar, x: o[0], base: o[1], adv: e[0] - o[0], size, font: name, ln: f.loadedName, fo: f});
+      if (Math.abs(e[1] - o[1]) < 0.5 && up[1] < o[1] && gu != null && gu.trim())
+        glyphs.push({u: gu, code: g.originalCharCode, gn: glyphName(f, g.originalCharCode), fc: g.fontChar, x: o[0], base: o[1], adv: e[0] - o[0], size, font: name, ln: f.loadedName, fo: f});
       x += adv + (ts.Tc + (g.isSpace ? ts.Tw : 0)) * ts.Th;
     }
     Tm = U.transform(Tm, [1, 0, 0, 1, x, 0]);
@@ -125,14 +162,21 @@ async function pageData(page, opList){
         break; }
     }
   }
+  // a negation slash is drawn over the symbol it cancels: the two become one symbol (≠, ∉ …)
+  for (let k = glyphs.length - 1; k >= 0; k--) { const sl = glyphs[k]; if (sl.u !== '\u0338') continue;
+    const mid = sl.x + Math.max(sl.adv, sl.size * 0.3) / 2, t = glyphs.find(g => g !== sl && g.u.length === 1 && NOTOF[g.u] && Math.abs(g.base - sl.base) < sl.size * 0.3 && mid >= g.x - sl.size * 0.15 && mid <= g.x + g.adv + sl.size * 0.15);
+    if (t) t.u = NOTOF[t.u]; glyphs.splice(k, 1); }
   // ink boxes from the embedded font itself; a rough box when the font is not embedded
   const fams = {}; let rough = false; for (const g of glyphs) if (!(g.ln in fams)) { fams[g.ln] = loadedFam(g.ln); if (!fams[g.ln] && !g.fo.isType3Font && !g.fo.missingFile) rough = true; }
   for (const g of glyphs) {
     const ext = EXTFONT.test(g.font);
     g.ext = ext;
     let ch = g.u;
-    if (ext && (OMX[g.code] != null) && (!ch || /^[\x00-\x7f]$/.test(ch) || ch.length > 1)) ch = OMX[g.code];
-    if (ext && OMXPIECE.has(g.code)) g.piece = true;
+    // the font's own glyph name first (MathType's MTEX and others are not laid out like TeX's extension font)
+    const named = g.gn && GLYPHU[g.gn] != null;
+    if (named) ch = GLYPHU[g.gn];
+    else if (ext && (OMX[g.code] != null) && (!ch || /^[\x00-\x7f]$/.test(ch) || ch.length > 1)) ch = OMX[g.code];
+    if (ext && (g.gn && !named ? /(tp|bt|mid|ex)$/.test(g.gn) : !named && OMXPIECE.has(g.code))) g.piece = true;
     const ma = mathAlnum(ch); if (ma) { ch = ma.c; g.st = ma.st; }
     g.c = ch.normalize('NFC');
     const fam = fams[g.ln]; let m = null;
@@ -512,5 +556,5 @@ function read(data, box, pts){
   const latex = parse(atoms, bars, S);
   return {latex: latex.replace(/\s+/g, ' ').trim(), tag};
 }
-window.MathRead = {pageData, zones, read, runsOf};
+window.MathRead = {pageData, zones, read, runsOf, fixText, isMathFont: name => MATHFONT.test(String(name || '').replace(/^[A-Z]{6}\+/, ''))};
 })();

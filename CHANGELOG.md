@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Math in Word: symbols that math fonts (MathType, Symbol, TeX) draw with no text mapping are read from the font's glyph names (≠, ε, Φ, ′, ∗, ∈, ∑), so exported Word files are never damaged by stray control characters. Subscripts, powers, primes and stars on letters are kept (τᵢ, MVPᵢ⁰, U′, τ∗) and become Word equations. Formulas not checked yet go to Word as equations from the first guess (Export setting). Scripts no longer split off onto their own line, and powers like MVP⁰ are no longer read as note 0.
+
 ## 1.0.19 (2026-12-17)
 
 - New math reader: whole formulas found on the page, and the first guess reads fractions, roots, scripts, limits, brackets, matrices and multi-line formulas from the PDF layout. Tagged PDF adds missing font character mappings.
