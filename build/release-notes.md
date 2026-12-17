@@ -1,10 +1,8 @@
-## DocuA11y 1.0.19
+## DocuA11y 1.0.20
 
-**Much better math reading**
+**Cleaner math in Word**
 
-- Auto tag now finds each displayed formula as one Math block, including its equation number, instead of splitting it into paragraphs or a table.
-- The first guess reads the formula's layout from the PDF itself: fractions, square roots, powers and subscripts, limits under sums and integrals, tall braces and brackets, matrices, cases and formulas over several lines.
-- The Math block preview shows the guess before you open the editor.
-- The formula window fits on smaller screens.
-- Screen reader text for formulas over several lines now reads each line in turn, then the equation number.
-- Tagged PDF export adds missing character mappings to fonts, which is common in LaTeX papers, so every symbol can be read out.
+- Word files no longer come out damaged when a PDF uses MathType or other math fonts. Symbols like ≠, ε, Φ, ′, ∗, ∈ and ∑ are now read correctly.
+- Subscripts, powers, primes and stars on letters are kept from the PDF (τᵢ, x², U′, τ∗) and go to Word as real equations.
+- Formulas you haven't checked yet still go to Word as equations, using the first guess. You can turn this off in Export.
+- Powers such as MVP⁰ are no longer mistaken for note numbers, and small subscripts no longer end up on lines of their own.

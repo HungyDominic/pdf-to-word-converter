@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.0.20 (2026-12-17)
 
 - Math in Word: symbols that math fonts (MathType, Symbol, TeX) draw with no text mapping are read from the font's glyph names (≠, ε, Φ, ′, ∗, ∈, ∑), so exported Word files are never damaged by stray control characters. Subscripts, powers, primes and stars on letters are kept (τᵢ, MVPᵢ⁰, U′, τ∗) and become Word equations. Formulas not checked yet go to Word as equations from the first guess (Export setting). Scripts no longer split off onto their own line, and powers like MVP⁰ are no longer read as note 0.
 
