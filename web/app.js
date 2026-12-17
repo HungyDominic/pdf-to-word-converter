@@ -3007,7 +3007,7 @@ async function buildDocx(say, only = null){
   // a formula nobody opened in Edit formula still goes to Word as a real equation, from the first guess (Export setting)
   const guessUnchecked = $('#mathGuess') ? $('#mathGuess').checked : true;
   let M2O = null; if (hasMath()) { try { await loadMath(); M2O = (await loadOmml()).mml2omml; } catch (e) { console.error(e); } }
-  const omml = (latex, display) => { latex = xmlSafe(latex); try { let x = M2O(mathML(latex, display)).replace(/(<m:t(?:\s[^>]*)?>)([^]*?)(<\/m:t>)/g, (m, a, t, b) => a + t.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + b); if (display) x = '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + x + '</m:oMathPara>'; return D.ImportedXmlComponent.fromXmlString(x).root[0]; } catch (e) { console.error(e); return new D.TextRun(latex); } };
+  const omml = (latex, display) => { latex = xmlSafe(latex); try { let x = fixOmml(M2O(mathML(latex, display))).replace(/(<m:t(?:\s[^>]*)?>)([^]*?)(<\/m:t>)/g, (m, a, t, b) => a + t.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + b); if (display) x = '<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' + x + '</m:oMathPara>'; return D.ImportedXmlComponent.fromXmlString(x).root[0]; } catch (e) { console.error(e); return new D.TextRun(latex); } };
   let blockRun = {}, blockRtl = isRtl($('#docLang').value); // a block in its own language: its runs say so (and right-to-left ones read that way)
   let pendingBm = null, xbm = 5000; // a place that something links to gets a bookmark on its first paragraph
   const para = opts => {
@@ -3806,6 +3806,12 @@ const loadOmml = () => ommlLib || (ommlLib = import(new URL('lib/math/mml2omml.e
 const hasMath = () => state.pages.some(pg => pg.regions.some(r => !r.skip && (r.kind === 'math' || textsOf(r).some(t => INMATH.test(t)))));
 const INMATH = /\\\((.+?)\\\)/;
 // characters a Word file cannot hold (control characters from PDF math fonts): a damaged .docx otherwise
+/* mml2omml leaves loose text in some places (after the first piece of a sum's body: "∑ R⋅Pr" gives <m:e><m:r>R</m:r>⋅Pr</m:e>),
+   which Word drops, leaving an empty box. Loose text becomes a proper run; function names (max, lim, Pr…) are set upright. */
+const OMFN = /^(max|min|lim|sup|inf|log|ln|exp|sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|arg|det|dim|ker|deg|gcd|Pr|mod|argmax|argmin|limsup|liminf)$/;
+const fixOmml = x => x.replace(/(<\/?[a-zA-Z:]+(?:\s[^>]*)?\/?>)([^<]+)(?=<)/g, (m, tag, txt) => /^<(m|w):t[\s>]/.test(tag) || !txt.trim() ? m
+    : tag + '<m:r><m:t xml:space="preserve">' + txt.replace(/&(?![a-z]+;|#\d+;)/g, '&amp;').replace(/>/g, '&gt;') + '</m:t></m:r>')
+  .replace(/<m:r>(<m:t(?:\s[^>]*)?>)([A-Za-z]{2,7})<\/m:t>/g, (m, t, w) => OMFN.test(w) ? `<m:r><m:rPr><m:sty m:val="p"/></m:rPr>${t}${w}</m:t>` : m);
 const xmlSafe = t => String(t ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 const mathML = (latex, display) => `<math xmlns="http://www.w3.org/1998/Math/MathML"${display ? ' display="block"' : ''}>${MathLive.convertLatexToMathMl(latex)}</math>`;
 // what a screen reader should hear: MathLive's spoken form, without its pause marks; a letter stays lower case unless the formula has it in capitals only
