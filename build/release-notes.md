@@ -1,10 +1,10 @@
-## DocuA11y 1.0.18
+## DocuA11y 1.0.19
 
-**New: open Word files (.docx)**
+**Much better math reading**
 
-- Open an inaccessible Word document and fix it with the same tools you use for PDFs.
-- Auto tag reads Word's own styles: Title and Heading styles become headings, Word lists become lists, and typed bullets or numbers become real lists.
-- Tables keep their header row, pictures keep their alt text and decorative marks, links stay links, and footnotes become notes.
-- Empty spacing paragraphs are left out, and bold or large normal text is flagged as a possible heading.
-- Export writes a new, clean Word file. The original look (fonts, colours, layout) is not kept.
-- In the installed app, .docx files can be opened with Open with → DocuA11y.
+- Auto tag now finds each displayed formula as one Math block, including its equation number, instead of splitting it into paragraphs or a table.
+- The first guess reads the formula's layout from the PDF itself: fractions, square roots, powers and subscripts, limits under sums and integrals, tall braces and brackets, matrices, cases and formulas over several lines.
+- The Math block preview shows the guess before you open the editor.
+- The formula window fits on smaller screens.
+- Screen reader text for formulas over several lines now reads each line in turn, then the equation number.
+- Tagged PDF export adds missing character mappings to fonts, which is common in LaTeX papers, so every symbol can be read out.

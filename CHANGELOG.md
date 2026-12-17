@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.19 (2026-12-17)
+
+- New math reader: whole formulas found on the page, and the first guess reads fractions, roots, scripts, limits, brackets, matrices and multi-line formulas from the PDF layout. Tagged PDF adds missing font character mappings.
+
 ## 1.0.18 (2026-12-16)
 
 - Word (.docx) files can be opened, auto tagged from Word's styles, and exported as a new, clean accessible Word file.
