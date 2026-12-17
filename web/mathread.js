@@ -223,6 +223,8 @@ function zones(data){
   // an equation number sits level with its own formula: each piece belongs with the nearest number
   const tags = runs.filter(r => r.tag && r.x0 > data.w * 0.55), cyr = r => (r.y0 + r.y1) / 2;
   const owner = r => { const ds = tags.map(t => [Math.abs(cyr(t) - cyr(r)), t]).sort((a, b) => a[0] - b[0]); if (!ds.length || ds[0][0] > body * 2.5) return null; if (ds[1] && ds[1][0] - ds[0][0] < body * 0.3) return null; return ds[0][1]; };
+  // two things in different columns of the page (a gap of more than a letter across the middle) never belong together
+  const across = (a, b) => Math.max(a.x0 - b.x1, b.x0 - a.x1) > body && ((a.x1 < data.w * 0.55 && b.x0 > data.w * 0.45) || (b.x1 < data.w * 0.55 && a.x0 > data.w * 0.45));
   const dist = (a, b) => Math.max(0, a.y0 - b.y1, b.y0 - a.y1) + 0.3 * Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
   for (const seed of runs) {
     if (!seed.strong || seed.used || seed.tag) continue;
@@ -236,14 +238,14 @@ function zones(data){
     const n = z.runs.reduce((s, r) => s + r.gs.length, 0);
     if (n < 3 && !z.runs.some(r => r.gs.some(g => BIGOP[g.c]))) { z.runs.forEach(r => r.used = false); continue; }
     // the equation number at the right edge
-    for (const r of runs) if (r.tag && !r.used && r.y0 < z.y1 && r.y1 > z.y0 && r.x0 > z.x1) { r.used = true; z.tag = r; z.x1 = Math.max(z.x1, r.x1); z.y0 = Math.min(z.y0, r.y0); z.y1 = Math.max(z.y1, r.y1); }
+    for (const r of runs) if (r.tag && !r.used && r.y0 < z.y1 + body * 1.2 && r.y1 > z.y0 && (r.x0 > z.x1 || r.y0 >= z.y1 - 2 && r.x0 > (z.x0 + z.x1) / 2) && r.x0 - z.x1 < data.w * 0.4) { /* the number can sit just below a tall formula's last line */ r.used = true; z.tag = r; z.x1 = Math.max(z.x1, r.x1); z.y0 = Math.min(z.y0, r.y0); z.y1 = Math.max(z.y1, r.y1); }
     out.push(z);
   }
   // a small piece (a power, a limit) goes with the formula whose own symbols are closest to it
   const core = z => z.runs.filter(r => r.strong);
   for (const z of out) for (const r of z.runs.slice()) { if (r.strong) continue;
     const mine = Math.min(...core(z).map(q => dist(r, q)), 1e9); let best = null, bd = mine - 0.5;
-    for (const o of out) if (o !== z) { const d = Math.min(...core(o).map(q => dist(r, q)), 1e9); if (d < bd) { bd = d; best = o; } }
+    for (const o of out) if (o !== z && !core(o).some(q => across(r, q))) { const d = Math.min(...core(o).map(q => dist(r, q)), 1e9); if (d < bd) { bd = d; best = o; } }
     if (best) { z.runs.splice(z.runs.indexOf(r), 1); best.runs.push(r); } }
   for (const z of out) { const all = z.runs.concat(z.tag ? [z.tag] : []); z.x0 = Math.min(...all.map(r => r.x0)); z.x1 = Math.max(...all.map(r => r.x1)); z.y0 = Math.min(...all.map(r => r.y0)); z.y1 = Math.max(...all.map(r => r.y1)); }
   // pieces of one formula on several lines become one: a numbered formula's number is on its last line (or in its middle),
@@ -251,15 +253,23 @@ function zones(data){
   out.sort((a, b) => a.y0 - b.y0);
   for (let i = 0; i + 1 < out.length; i++) { const a = out[i], b = out[i + 1], gap = b.y0 - a.y1;
     const between = text.some(t => t.y0 > a.y1 - 1 && t.y1 < b.y0 + 1 && t.x1 > Math.min(a.x0, b.x0) && t.x0 < Math.max(a.x1, b.x1));
-    if (between || a.tag || gap > body * (b.tag ? 0.9 : 0.5)) continue;
+    // a lower piece that starts with + − = carries on the formula above (the line breaks before the sign)
+    const first = b.runs.slice().sort((p, q) => p.x0 - q.x0)[0], cont = first && first.gs.length && /^[+−\-=<>≤≥×·]$/.test(first.gs.slice().sort((p, q) => p.x - q.x)[0].c || '');
+    const apart = Math.max(a.x0 - b.x1, b.x0 - a.x1) > body; // side by side in two columns, not one above the other
+    if (between || apart || a.tag || gap > body * (cont ? 1.6 : b.tag ? 0.9 : 0.5)) continue;
     a.x0 = Math.min(a.x0, b.x0); a.x1 = Math.max(a.x1, b.x1); a.y0 = Math.min(a.y0, b.y0); a.y1 = Math.max(a.y1, b.y1); a.runs.push(...b.runs); a.tag = b.tag; out.splice(i + 1, 1); i--; }
   // pieces side by side on one line, or overlapping, are one formula (two formulas set apart by a wide space)
   for (let i = 0; i < out.length; i++) for (let j = 0; j < out.length; j++) { if (i === j) continue; const a = out[i], b = out[j];
     const vo = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0), hg = Math.max(a.x0 - b.x1, b.x0 - a.x1);
     const overlap = vo > 0 && hg < 0, side = vo > Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.5 && hg < body * 5 && !(a.tag && b.tag) && !text.some(t => t.y0 < Math.min(a.y1, b.y1) && t.y1 > Math.max(a.y0, b.y0) && t.x0 > Math.min(a.x1, b.x1) - 1 && t.x1 < Math.max(a.x0, b.x0) + 1);
-    if (!overlap && !side) continue;
+    const cols = across(a, b); // two columns of a page are never one formula
+    if (!overlap && (!side || cols)) continue;
     a.x0 = Math.min(a.x0, b.x0); a.x1 = Math.max(a.x1, b.x1); a.y0 = Math.min(a.y0, b.y0); a.y1 = Math.max(a.y1, b.y1); a.runs.push(...b.runs); a.tag = a.tag || b.tag; out.splice(j, 1); i = -1; break; }
-  return out.map(z => ({x: z.x0, y: z.y0, w: z.x1 - z.x0, h: z.y1 - z.y0, pts: [...z.runs, ...(z.tag ? [z.tag] : [])].flatMap(r => r.gs.map(g => [+g.x.toFixed(1), +g.base.toFixed(1)]))}));
+  // only numbers, brackets and stars: a table of results or a chart's axis, not a formula
+  const numsOnly = z => [...z.runs, ...(z.tag ? [z.tag] : [])].every(r => r.gs.every(g => /^[0-9.,()\-−+∗*%\s]*$/.test(g.c || g.u || '')));
+  // math inside a sentence: a line of text sits right on top of it, with none of the space a displayed formula gets
+  const inLine = z => !z.tag && text.some(t => t.x1 > z.x0 && t.x0 < z.x1 && t.y1 <= z.y0 + 2 && t.y1 > z.y0 - body * 0.35);
+  return out.filter(z => !numsOnly(z) && !inLine(z)).map(z => ({x: z.x0, y: z.y0, w: z.x1 - z.x0, h: z.y1 - z.y0, pts: [...z.runs, ...(z.tag ? [z.tag] : [])].flatMap(r => r.gs.map(g => [+g.x.toFixed(1), +g.base.toFixed(1)]))}));
 }
 
 /* ---------- reading one formula ---------- */
@@ -556,5 +566,5 @@ function read(data, box, pts){
   const latex = parse(atoms, bars, S);
   return {latex: latex.replace(/\s+/g, ' ').trim(), tag};
 }
-window.MathRead = {pageData, zones, read, runsOf, fixText, isMathFont: name => MATHFONT.test(String(name || '').replace(/^[A-Z]{6}\+/, ''))};
+window.MathRead = {pageData, zones, read, runsOf, fixText, fixNot, isMathFont: name => MATHFONT.test(String(name || '').replace(/^[A-Z]{6}\+/, ''))};
 })();
