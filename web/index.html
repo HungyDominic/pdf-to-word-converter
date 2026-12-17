@@ -1408,6 +1408,14 @@ aside details.fold:not([open])>summary{margin-bottom:0}
     <li><b>Auto order page</b> and <b>Auto order all pages:</b> only redo the reading order, and keep your blocks.</li>
     <li><b>Clear page:</b> remove every block on this page and start again.</li>
   </ul>
+  <p>How it reads the page:</p>
+  <ul>
+    <li>Pages with two columns are read one column at a time, so lines never run across both columns.</li>
+    <li>Text that comes back at the same place on many pages (the journal name, page numbers, a "Downloaded from…" line in the margin) is left out.</li>
+    <li>A big first letter (drop cap) joins its word.</li>
+    <li>Headings get their level from how they look across the whole file. For example, headings in capitals become Heading 2 and bold or italic ones become Heading 3. Captions such as "Figure 2." and author lines are not headings.</li>
+    <li>A paragraph cut by the end of a column or page is marked <b>Carries on the paragraph before it</b> in the side panel, and Word gets it as one paragraph. Untick it if the two are separate paragraphs.</li>
+  </ul>
   <p class="tip">Auto tag is a starting point. Always look over the result: check headings, tables and alt text before you export.</p>
 </section>
 

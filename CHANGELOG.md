@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.24 (2026-12-17)
+
+- Smarter auto tag: two-column pages read one column at a time, repeated page clutter (journal name, page numbers, margin lines) left out, drop caps joined, heading levels from the whole document, captions and author lines not headings, paragraphs cut by a column or page end joined in Word (side panel checkbox), significance stars stay with their numbers. New tools/autotag-test to score tagging.
+
 ## 1.0.23 (2026-12-17)
 
 - Math blocks: no results tables or chart axes as formulas, page columns kept apart, continued lines and equation numbers below a formula kept with it; fewer false page-wide tables.
